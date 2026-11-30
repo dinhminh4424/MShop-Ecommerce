@@ -1,0 +1,199 @@
+import { orderServiceUrl } from "@/lib/service-url";
+import { getSession } from "@/lib/session";
+import { OrderType } from "@repo/types";
+import { ArrowRight, Package, PackageOpen } from "lucide-react";
+import { Metadata } from "next";
+import Link from "next/link";
+import React from "react";
+
+export const metadata: Metadata = {
+  title: "Your Orders",
+};
+
+const fetchOrders = async (): Promise<OrderType[]> => {
+  const session = await getSession();
+  const token = session?.token;
+
+  if (!token) {
+    return [];
+  }
+
+  try {
+    const res = await fetch(`${orderServiceUrl}/user-order`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      return [];
+    }
+
+    const data = await res.json();
+
+    return Array.isArray(data) ? (data as OrderType[]) : [];
+  } catch (error) {
+    console.error("Failed to fetch orders:", error);
+    return [];
+  }
+};
+
+const formatAmount = (minorUnits?: number | null) => {
+  return `$${((minorUnits ?? 0) / 100).toFixed(2)}`;
+};
+
+const formatDate = (date?: Date | string | null) => {
+  return date ? new Date(date).toLocaleDateString("vi-VN") : "-";
+};
+
+// Newest order first, so a freshly placed order shows up at the top
+const sortByNewest = (orders: OrderType[]) => {
+  return [...orders].sort((a, b) => {
+    const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+
+    return dateB - dateA;
+  });
+};
+
+const OrdersPage = async () => {
+  const orders = sortByNewest(await fetchOrders());
+
+  if (orders.length === 0) {
+    return (
+      <div className="mt-16 flex justify-center">
+        <div className="w-full max-w-md shadow-lg border-1 border-gray-100 rounded-lg p-8 flex flex-col items-center gap-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center">
+            <PackageOpen className="w-8 h-8 text-gray-400" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-2xl font-medium">No orders yet</h1>
+            <p className="text-sm text-gray-500">
+              Orders you place will show up here. Start shopping to fill this
+              list up.
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="w-full bg-gray-800 hover:bg-gray-900 transition-all duration-300 text-white p-2 rounded-lg cursor-pointer flex items-center justify-center gap-2 font-medium"
+          >
+            Start shopping
+            <ArrowRight className="w-3 h-3" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-8 mt-12">
+      {/* TITLE */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-200 pb-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-medium">Your Orders</h1>
+          <p className="text-sm text-gray-500">
+            {orders.length} {orders.length === 1 ? "order" : "orders"} placed
+          </p>
+        </div>
+        <Link
+          href="/"
+          className="text-sm font-medium underline underline-offset-4 hover:text-gray-500 transition-all duration-300"
+        >
+          Continue shopping
+        </Link>
+      </div>
+
+      {/* ORDERS */}
+      <div className="flex flex-col gap-6">
+        {orders.map((order) => {
+          const isSuccess = order.status === "success";
+
+          return (
+            <div
+              key={order._id}
+              className="shadow-lg border-1 border-gray-100 rounded-lg overflow-hidden"
+            >
+              {/* HEADER */}
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-gray-50 px-6 py-4">
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-gray-500">
+                    Order ID
+                  </span>
+                  <span className="text-sm font-medium break-all">
+                    {order._id}
+                  </span>
+                </div>
+                <div className="flex items-center gap-6">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-gray-500">
+                      Date
+                    </span>
+                    <span className="text-sm font-medium">
+                      {formatDate(order.createdAt)}
+                    </span>
+                  </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-medium ${
+                      isSuccess
+                        ? "bg-green-100 text-green-700"
+                        : "bg-red-100 text-red-600"
+                    }`}
+                  >
+                    {isSuccess ? "Success" : "Failed"}
+                  </span>
+                </div>
+              </div>
+
+              {/* BODY */}
+              <div className="flex flex-col gap-4 px-6 py-5">
+                {/* PRODUCTS */}
+                <div className="flex flex-col gap-3">
+                  {order.products?.map((product, index) => (
+                    <div
+                      key={`${product.name}-${index}`}
+                      className="flex items-center justify-between gap-4 text-sm"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Package className="w-4 h-4 text-gray-400 shrink-0" />
+                        <span className="font-medium">{product.name}</span>
+                        <span className="text-gray-500">
+                          x{product.quantity}
+                        </span>
+                      </div>
+                      <span className="font-medium">
+                        {formatAmount(
+                          Number(product.price ?? 0) * product.quantity,
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <hr className="border-gray-100" />
+
+                {/* SHIPPING + TOTAL */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2 text-sm">
+                    <span className="text-gray-500">Shipping to</span>
+                    <span className="font-medium">
+                      {order.shippingAddress || "-"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <span className="text-sm text-gray-500">Total</span>
+                    <span className="text-lg font-semibold">
+                      {formatAmount(order.amount || 0)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export default OrdersPage;

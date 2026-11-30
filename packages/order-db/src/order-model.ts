@@ -1,0 +1,55 @@
+import mongoose, { InferSchemaType, model } from "mongoose";
+const { Schema } = mongoose;
+
+export const OrderStatus = ["success", "failed"] as const;
+const OrderSchema = new Schema(
+  {
+    userId: {
+      type: String,
+      require: true,
+    }, // String is shorthand for {type: String}
+    email: {
+      type: String,
+      require: true,
+    },
+    amount: {
+      type: Number,
+      require: true,
+    },
+    status: {
+      type: String,
+      require: true,
+      enum: OrderStatus,
+    },
+    products: {
+      type: [
+        {
+          name: {
+            type: String,
+            required: true,
+          },
+          quantity: {
+            type: Number,
+            required: true,
+          },
+          price: {
+            type: Number,
+            required: true,
+          },
+        },
+      ],
+      required: true,
+    },
+    shippingAddress: {
+      type: String,
+      required: true,
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
+
+export type OrderSchemaType = InferSchemaType<typeof OrderSchema>;
+
+export const Order = model<OrderSchemaType>("Order", OrderSchema);

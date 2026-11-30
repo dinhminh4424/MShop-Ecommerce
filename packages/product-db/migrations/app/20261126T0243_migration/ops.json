@@ -1,0 +1,170 @@
+[
+  {
+    "id": "column.public.Product.reviewsClosed",
+    "label": "Add column \"reviewsClosed\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reviewsClosed",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reviewsClosed\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "reviewsClosed"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reviewsClosed\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"reviewsClosed\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reviewsClosed\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "reviewsClosed"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Review.adminRepliedAt",
+    "label": "Add column \"adminRepliedAt\" to \"Review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "adminRepliedAt",
+        "table": "Review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"adminRepliedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Review",
+          "adminRepliedAt"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"adminRepliedAt\"",
+        "sql": "ALTER TABLE \"public\".\"Review\" ADD COLUMN \"adminRepliedAt\" timestamptz"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"adminRepliedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Review",
+          "adminRepliedAt"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Review.adminReply",
+    "label": "Add column \"adminReply\" to \"Review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "adminReply",
+        "table": "Review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"adminReply\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Review",
+          "adminReply"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"adminReply\"",
+        "sql": "ALTER TABLE \"public\".\"Review\" ADD COLUMN \"adminReply\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"adminReply\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Review",
+          "adminReply"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Review.isHidden",
+    "label": "Add column \"isHidden\" to \"Review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "isHidden",
+        "table": "Review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"isHidden\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Review",
+          "isHidden"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"isHidden\"",
+        "sql": "ALTER TABLE \"public\".\"Review\" ADD COLUMN \"isHidden\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"isHidden\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Review",
+          "isHidden"
+        ]
+      }
+    ]
+  }
+]
