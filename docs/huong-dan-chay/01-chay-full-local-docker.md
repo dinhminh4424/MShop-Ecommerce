@@ -10,19 +10,19 @@ Thời gian lần đầu: ~10 phút (chủ yếu là build image).
 
 ## 0. Thành phần và cổng
 
-| Container  | Vai trò                    | Truy cập từ máy (host)        |
-| ---------- | -------------------------- | ----------------------------- |
-| `client`   | Storefront Next.js         | http://localhost:3002         |
-| `admin`    | Trang quản trị Next.js     | http://localhost:3003/sign-in |
-| `auth`     | Đăng nhập / JWT            | http://localhost:8003         |
-| `product`  | Sản phẩm, danh mục, review | http://localhost:8000         |
-| `order`    | Đơn hàng                   | http://localhost:8001         |
-| `payment`  | Stripe checkout            | http://localhost:8002         |
-| `chat`     | Chat realtime (socket.io)  | http://localhost:8004         |
-| `email`    | Gửi mail qua Kafka         | — (không mở cổng)             |
-| `postgres` | PostgreSQL 17              | `localhost:5423`              |
-| `mongo`    | MongoDB 7                  | `localhost:27018`             |
-| `kafka`    | Kafka (KRaft)              | `localhost:9094`              |
+| Container  | Vai trò                     | Truy cập từ máy (host)        |
+| ---------- | --------------------------- | ----------------------------- |
+| `client`   | Storefront Next.js          | http://localhost:3002         |
+| `admin`    | Trang quản trị Next.js      | http://localhost:3003/sign-in |
+| `auth`     | Đăng nhập / JWT             | http://localhost:8003         |
+| `product`  | Sản phẩm, danh mục, review  | http://localhost:8000         |
+| `order`    | Đơn hàng                    | http://localhost:8001         |
+| `payment`  | Thanh toán + webhook Stripe | http://localhost:8002         |
+| `chat`     | Chat realtime (socket.io)   | http://localhost:8004         |
+| `email`    | Gửi mail qua Kafka          | — (không mở cổng)             |
+| `postgres` | PostgreSQL 17               | `localhost:5423`              |
+| `mongo`    | MongoDB 7                   | `localhost:27018`             |
+| `kafka`    | Kafka (KRaft)               | `localhost:9094`              |
 
 Bên trong network `ecom`, các container gọi nhau bằng **tên service**:
 `http://product:8000`, `mongodb://admin:123456@mongo:27017/...`.
@@ -38,12 +38,12 @@ cp .env.example .env
 
 Giá trị bắt buộc phải điền/sửa:
 
-| Biến                                         | Ghi chú                                                                     |
-| -------------------------------------------- | --------------------------------------------------------------------------- |
-| `JWT_SECRET`                                 | Phải **trùng** với `JWT_SECRET` trong `apps/client/.env`, `apps/admin/.env` |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Key test của Stripe (chỉ cần khi thử thanh toán)                            |
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD`           | Chỉ cần khi thử gửi mail                                                    |
-| `MONGO_URL_ORDER`, `MONGO_URL_CHAT`          | Đã trỏ sẵn vào container `mongo`, giữ nguyên                                |
+| Biến                                         | Ghi chú                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `JWT_SECRET`                                 | Phải **trùng** với `JWT_SECRET` trong `apps/client/.env`, `apps/admin/.env`                                             |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Key test của Stripe — chỉ cần khi đồng bộ sản phẩm / thử webhook (thanh toán ở storefront chạy local, không qua Stripe) |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD`           | Chỉ cần khi thử gửi mail                                                                                                |
+| `MONGO_URL_ORDER`, `MONGO_URL_CHAT`          | Đã trỏ sẵn vào container `mongo`, giữ nguyên                                                                            |
 
 `apps/client/.env` và `apps/admin/.env` đã trỏ về `http://localhost:8000-8004`.
 Khi chạy trong Docker, `docker-compose.yml` tự ghi đè các biến server-side

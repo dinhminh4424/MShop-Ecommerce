@@ -165,7 +165,10 @@ const SingleUserPage = async ({
           <div className="bg-primary-foreground p-4 rounded-lg space-y-2">
             <div className="flex items-center gap-3">
               <Avatar className="size-14">
-                <AvatarImage src={data.imageUrl || undefined} alt={displayName} />
+                <AvatarImage
+                  src={data.imageUrl || undefined}
+                  alt={displayName}
+                />
                 <AvatarFallback>{initials}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">

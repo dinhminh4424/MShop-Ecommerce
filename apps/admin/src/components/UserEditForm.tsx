@@ -145,7 +145,10 @@ const UserEditForm = ({ user, onSuccess }: UserEditFormProps) => {
               <FormLabel>Avatar</FormLabel>
               <div className="flex items-center gap-4">
                 <Avatar className="size-16">
-                  <AvatarImage src={field.value || undefined} alt={user.username} />
+                  <AvatarImage
+                    src={field.value || undefined}
+                    alt={user.username}
+                  />
                   <AvatarFallback>
                     {(
                       user.firstName?.[0] ??

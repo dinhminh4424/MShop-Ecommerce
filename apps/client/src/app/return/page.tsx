@@ -11,7 +11,15 @@ export const metadata: Metadata = {
 type SessionData = {
   status?: string;
   paymentStatus?: string;
+  /** Chỉ có ở phiên thanh toán local: card | bank_transfer | cod */
+  method?: string;
   error?: string;
+};
+
+const methodLabels: Record<string, string> = {
+  card: "Credit / debit card",
+  bank_transfer: "Bank transfer",
+  cod: "Cash on delivery",
 };
 
 const fetchSession = async (sessionId: string): Promise<SessionData | null> => {
@@ -129,6 +137,8 @@ const ReturnPage = async ({
     session.paymentStatus === "paid" ||
     session.paymentStatus === "no_payment_required";
 
+  const isCashOnDelivery = session.method === "cod";
+
   return (
     <div className="mt-16 flex justify-center">
       <ResultCard
@@ -143,7 +153,9 @@ const ReturnPage = async ({
         title={isPaid ? "Thank you for your order" : "Payment not completed"}
         description={
           isPaid
-            ? "Your payment was successful. We are preparing your order and will email you the details shortly."
+            ? isCashOnDelivery
+              ? "Your order is confirmed. Please pay the courier in cash when the parcel arrives."
+              : "Your payment was successful. We are preparing your order and will email you the details shortly."
             : "Your payment was not completed, so no order has been placed. You can go back to your cart and try again."
         }
       >
@@ -173,6 +185,14 @@ const ReturnPage = async ({
               {session.paymentStatus}
             </span>
           </div>
+          {session.method && (
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-gray-500">Method</span>
+              <span className="font-medium">
+                {methodLabels[session.method] ?? session.method}
+              </span>
+            </div>
+          )}
         </div>
         <Actions />
         {isPaid && (

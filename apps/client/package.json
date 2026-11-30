@@ -13,8 +13,6 @@
     "@hookform/resolvers": "^5.9.1",
     "@repo/auth": "workspace:*",
     "@repo/types": "workspace:*",
-    "@stripe/react-stripe-js": "^7.0.1",
-    "@stripe/stripe-js": "^10.2.0",
     "lucide": "^1.49.0",
     "lucide-react": "^1.49.0",
     "next": "15.4.5",

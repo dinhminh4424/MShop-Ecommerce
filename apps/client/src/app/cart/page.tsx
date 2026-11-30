@@ -2,7 +2,7 @@
 
 import CartShoppingItem from "@/components/Shipping/CartShoppingItem";
 import ShippingForm from "@/components/Shipping/ShippingForm";
-import StripePaymentForm from "@/components/Payment/StripePaymentForm";
+import PaymentForm from "@/components/Shipping/PaymentForm";
 import useCartStore from "@/stores/cartStore";
 import { ShippingFormInput } from "@repo/types";
 import { ArrowRight } from "lucide-react";
@@ -126,8 +126,7 @@ const CartPage = () => {
           ) : activeStep === 2 ? (
             <ShippingForm setShippingForm={setShippingForm} />
           ) : activeStep === 3 && shippingForm ? (
-            // <PaymentForm />
-            <StripePaymentForm shippingForm={shippingForm} />
+            <PaymentForm shippingForm={shippingForm} />
           ) : (
             <p className="text-sm text-gray-500">
               Please fill in the shipping form to continue.
@@ -151,15 +150,10 @@ const CartPage = () => {
                   .toFixed(2)}
               </p>
             </div>
-            {/* Discount */}
-            <div className="flex justify-between text-sm">
-              <p className=" text-gray-500">Discount(10%)</p>
-              <p className=" font-medium">10%</p>
-            </div>
             {/* Shipping */}
             <div className="flex justify-between text-sm">
               <p className=" text-gray-500">Shipping</p>
-              <p className=" font-medium">0</p>
+              <p className=" font-medium">Free</p>
             </div>
 
             {/* Total */}
@@ -169,12 +163,12 @@ const CartPage = () => {
               <p className=" text-gray-800 font-semibold">Total</p>
               <p className=" font-medium ">
                 $
-                {(
-                  cart.reduce(
+                {cart
+                  .reduce(
                     (total, item) => total + Number(item.price) * item.quantity,
                     0,
-                  ) * 0.9
-                ).toFixed(2)}
+                  )
+                  .toFixed(2)}
               </p>
             </div>
           </div>

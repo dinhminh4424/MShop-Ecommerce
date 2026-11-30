@@ -20,16 +20,16 @@ Trình duyệt ──► client  :3002   (storefront, Next.js)
  postgres  postgres       mongo      kafka     mongo    kafka
 ```
 
-| Thành phần | Cổng (host) | Mô tả                                                     |
-| ---------- | ----------- | --------------------------------------------------------- |
-| `client`   | 3002        | Storefront: sản phẩm, giỏ hàng, thanh toán, chat          |
-| `admin`    | 3003        | Quản trị: sản phẩm, đơn hàng, người dùng, hộp thư         |
-| `product`  | 8000        | Sản phẩm, danh mục, review (PostgreSQL + Prisma)          |
-| `order`    | 8001        | Đơn hàng (MongoDB), nghe sự kiện thanh toán từ Kafka      |
-| `payment`  | 8002        | Stripe checkout session + webhook xác thực chữ ký         |
-| `auth`     | 8003        | Đăng ký/đăng nhập, access/refresh token                   |
-| `chat`     | 8004        | Hội thoại realtime (socket.io), upload tệp                |
-| `email`    | —           | Gửi mail giao dịch qua Gmail SMTP theo sự kiện Kafka      |
+| Thành phần | Cổng (host) | Mô tả                                                              |
+| ---------- | ----------- | ------------------------------------------------------------------ |
+| `client`   | 3002        | Storefront: sản phẩm, giỏ hàng, thanh toán, chat                   |
+| `admin`    | 3003        | Quản trị: sản phẩm, đơn hàng, người dùng, hộp thư                  |
+| `product`  | 8000        | Sản phẩm, danh mục, review (PostgreSQL + Prisma)                   |
+| `order`    | 8001        | Đơn hàng (MongoDB), nghe sự kiện thanh toán từ Kafka               |
+| `payment`  | 8002        | Thanh toán (thẻ / chuyển khoản / COD), webhook Stripe cho kiểm thử |
+| `auth`     | 8003        | Đăng ký/đăng nhập, access/refresh token                            |
+| `chat`     | 8004        | Hội thoại realtime (socket.io), upload tệp                         |
+| `email`    | —           | Gửi mail giao dịch qua Gmail SMTP theo sự kiện Kafka               |
 
 ## Tech stack
 
@@ -43,7 +43,7 @@ Trình duyệt ──► client  :3002   (storefront, Next.js)
 Yêu cầu: Docker Desktop (≥ 8GB RAM cho engine), Node.js ≥ 24, pnpm 11.
 
 ```bash
-cp .env.example .env          # điền JWT_SECRET, Stripe key, ...
+cp .env.example .env          # điền JWT_SECRET, Gmail, Cloudinary, ...
 
 docker compose up -d --build  # lần đầu ~10 phút
 docker compose ps             # tất cả service phải healthy
@@ -85,14 +85,14 @@ scripts/           e2e-smoke.mjs
 
 ## Lệnh thường dùng
 
-| Lệnh                     | Tác dụng                                        |
-| ------------------------ | ----------------------------------------------- |
-| `docker compose up -d`   | Bật toàn bộ stack                               |
-| `docker compose logs -f` | Theo dõi log                                    |
-| `pnpm lint`              | Lint toàn monorepo (Turborepo)                  |
-| `pnpm check-types`       | Kiểm tra type toàn monorepo                     |
-| `pnpm e2e:smoke`         | Smoke test E2E: đăng ký → thanh toán → đơn hàng |
-| `pnpm --filter @repo/product-db db:migrate` | Áp migration Prisma             |
+| Lệnh                                        | Tác dụng                                        |
+| ------------------------------------------- | ----------------------------------------------- |
+| `docker compose up -d`                      | Bật toàn bộ stack                               |
+| `docker compose logs -f`                    | Theo dõi log                                    |
+| `pnpm lint`                                 | Lint toàn monorepo (Turborepo)                  |
+| `pnpm check-types`                          | Kiểm tra type toàn monorepo                     |
+| `pnpm e2e:smoke`                            | Smoke test E2E: đăng ký → thanh toán → đơn hàng |
+| `pnpm --filter @repo/product-db db:migrate` | Áp migration Prisma                             |
 
 ## Quy ước Git
 
@@ -112,4 +112,6 @@ feature/* · chore/* · docs/* · release/* · hotfix/*
 
 - Token lưu trong cookie `httpOnly`; browser không đọc được access token.
 - Mọi request có xác thực đi qua route handler `/api/proxy/*` của Next.
+- Thanh toán local: form thẻ chỉ gửi **4 số cuối** lên server, số thẻ/CVV không được lưu;
+  server tính lại tiền từ `product-service` chứ không tin giá client gửi.
 - Webhook Stripe được verify bằng `STRIPE_WEBHOOK_SECRET` trước khi xử lý.
