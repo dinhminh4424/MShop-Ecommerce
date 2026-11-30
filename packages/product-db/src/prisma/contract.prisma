@@ -1,0 +1,79 @@
+// use prisma-8
+
+
+model User {
+  id           String            @id
+  email        String            @unique
+  username     String            @unique
+  passwordHash String
+  firstName    String            @default("")
+  lastName     String            @default("")
+  imageUrl     String            @default("")
+  role         String            @default("user")
+  banned       Boolean           @default(false)
+  createdAt    TimestamptzString @default(now())
+  updatedAt    temporal.updatedAtString()
+}
+
+/// Refresh token xoay vòng (rotation). Chỉ lưu hash SHA-256, không lưu token gốc.
+/// Không khai báo relation ngược về User để tránh thêm field required vào Models.public_User.
+model RefreshToken {
+  id           String            @id
+  userId       String
+  tokenHash    String            @unique
+  expiresAt    TimestamptzString
+  revokedAt    TimestamptzString?
+  replacedById String?
+  userAgent    String            @default("")
+  createdAt    TimestamptzString @default(now())
+
+  @@index([userId])
+}
+
+model Category {
+  id          Int               @id @default(autoincrement())
+  name        String            
+  slug        String            @unique
+  products    Product[]
+  createdAt   TimestamptzString @default(now())
+  updatedAt   temporal.updatedAtString()
+}
+
+
+model Product {
+  id                  Int   @id @default(autoincrement())
+  name                String 
+  shortDescription    String
+  description         String
+  price               Decimal
+  sizes               String[]
+  colors              String[]
+  images              Json
+  reviewsClosed       Boolean           @default(false)
+  createdAt           TimestamptzString @default(now())
+  updatedAt           temporal.updatedAtString()
+
+  categorySlug        String
+  category            Category @relation(fields: [categorySlug], references: [slug])
+
+}
+
+model Review {
+  id              Int               @id @default(autoincrement())
+  rating          Int
+  comment         String
+  userId          String
+  userName        String
+  isHidden        Boolean           @default(false)
+  adminReply      String?
+  adminRepliedAt  TimestamptzString?
+  createdAt       TimestamptzString @default(now())
+  updatedAt       temporal.updatedAtString()
+
+  productId   Int
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId])
+  @@index([productId])
+}
+
