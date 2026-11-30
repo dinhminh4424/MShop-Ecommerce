@@ -1,161 +1,115 @@
-# Turborepo starter
+# MShop-Ecommerce
 
-This Turborepo starter is maintained by the Turborepo core team.
+Nền tảng thương mại điện tử dạng microservice: một storefront cho khách hàng, một dashboard quản trị,
+6 backend service độc lập, giao tiếp qua Kafka và chạy toàn bộ bằng Docker ở máy local.
 
-## Using this example
+## Kiến trúc
 
-Run the following command:
-
-```sh
-npx create-turbo@latest
+```
+Trình duyệt ──► client  :3002   (storefront, Next.js)
+             └► admin  :3003   (dashboard, Next.js)
+                     │
+      /api/proxy/*, /api/auth/*   ← route handler phía server, gắn token httpOnly
+                     │
+              network `ecom` (Docker)
+   ┌─────────┬───────┴──────┬──────────┬─────────┬────────┐
+   ▼         ▼              ▼          ▼         ▼        ▼
+ auth    product         order     payment    chat     email
+ :8003    :8000          :8001      :8002     :8004   (worker)
+   │         │              │          │         │        │
+ postgres  postgres       mongo      kafka     mongo    kafka
 ```
 
-## What's inside?
+| Thành phần | Cổng (host) | Mô tả                                                     |
+| ---------- | ----------- | --------------------------------------------------------- |
+| `client`   | 3002        | Storefront: sản phẩm, giỏ hàng, thanh toán, chat          |
+| `admin`    | 3003        | Quản trị: sản phẩm, đơn hàng, người dùng, hộp thư         |
+| `product`  | 8000        | Sản phẩm, danh mục, review (PostgreSQL + Prisma)          |
+| `order`    | 8001        | Đơn hàng (MongoDB), nghe sự kiện thanh toán từ Kafka      |
+| `payment`  | 8002        | Stripe checkout session + webhook xác thực chữ ký         |
+| `auth`     | 8003        | Đăng ký/đăng nhập, access/refresh token                   |
+| `chat`     | 8004        | Hội thoại realtime (socket.io), upload tệp                |
+| `email`    | —           | Gửi mail giao dịch qua Gmail SMTP theo sự kiện Kafka      |
 
-This Turborepo includes the following packages/apps:
+## Tech stack
 
-### Apps and Packages
+- **Frontend**: Next.js 15 (App Router, Turbopack), React 19, Tailwind CSS v4, zustand
+- **Backend**: Node.js 24, TypeScript, Express 5 / Fastify, socket.io
+- **Dữ liệu**: PostgreSQL 17 + Prisma 8, MongoDB 7 + Mongoose
+- **Hạ tầng**: Docker Compose, Apache Kafka 3.9 (KRaft), Turborepo, pnpm workspace
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+## Bắt đầu
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
+Yêu cầu: Docker Desktop (≥ 8GB RAM cho engine), Node.js ≥ 24, pnpm 11.
 
-### Utilities
+```bash
+cp .env.example .env          # điền JWT_SECRET, Stripe key, ...
 
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo build
+docker compose up -d --build  # lần đầu ~10 phút
+docker compose ps             # tất cả service phải healthy
 ```
 
-Without global `turbo`, use your package manager:
+Mở http://localhost:3002 (storefront) và http://localhost:3003/sign-in (quản trị).
+Tài khoản admin mặc định lấy từ `ADMIN_EMAIL` / `ADMIN_PASSWORD` trong `.env`.
 
-```sh
-cd my-turborepo
-npx turbo build
-pnpm exec turbo build
-pnpm exec turbo build
+Chi tiết từng bước (dữ liệu, seed, xử lý lỗi thường gặp): [docs/huong-dan-chay](./docs/huong-dan-chay/README.md).
+
+### Chạy trên máy không dùng Docker cho frontend
+
+```bash
+docker compose up -d postgres mongo kafka auth product order payment chat email
+pnpm --filter client dev     # :3002
+pnpm --filter admin dev      # :3003
 ```
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+## Cấu trúc thư mục
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo build --filter=docs
+```
+apps/
+  client/          storefront (Next.js)
+  admin/           dashboard quản trị (Next.js)
+  auth-service/    product-service/  order-service/
+  payment-service/ chat-service/     email-service/
+packages/
+  auth/            ký & verify JWT
+  types/           type dùng chung
+  kafka/           producer/consumer wrapper
+  product-db/      Prisma schema + migration
+  order-db/        Mongoose model đơn hàng
+  chat-db/         Mongoose model hội thoại
+  eslint-config/   typescript-config/   ui/
+docker/            Dockerfile backend & frontend
+docs/              runbook vận hành
+scripts/           e2e-smoke.mjs
 ```
 
-Without global `turbo`:
+## Lệnh thường dùng
 
-```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
+| Lệnh                     | Tác dụng                                        |
+| ------------------------ | ----------------------------------------------- |
+| `docker compose up -d`   | Bật toàn bộ stack                               |
+| `docker compose logs -f` | Theo dõi log                                    |
+| `pnpm lint`              | Lint toàn monorepo (Turborepo)                  |
+| `pnpm check-types`       | Kiểm tra type toàn monorepo                     |
+| `pnpm e2e:smoke`         | Smoke test E2E: đăng ký → thanh toán → đơn hàng |
+| `pnpm --filter @repo/product-db db:migrate` | Áp migration Prisma             |
+
+## Quy ước Git
+
+Mô hình Git Flow:
+
+```
+main      ← chỉ nhận merge từ release/* và hotfix/*, mỗi merge gắn tag vX.Y.Z
+develop   ← nhánh tích hợp, nhận merge từ feature/*, chore/*, docs/*
+feature/* · chore/* · docs/* · release/* · hotfix/*
 ```
 
-### Develop
+- Commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat|fix|chore|docs|refactor|test(scope): mô tả`.
+- Merge vào `develop`/`main` bằng `--no-ff` để giữ lịch sử nhánh rõ ràng.
+- Không commit `.env` hay bất kỳ secret nào; chỉ commit `.env.example`.
 
-To develop all apps and packages, run the following command:
+## Bảo mật
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo dev
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
-```
-
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo dev --filter=web
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
-
-## Tài khoản admin mặc định đã seed: admin@ecom.dev / Admin@12345
+- Token lưu trong cookie `httpOnly`; browser không đọc được access token.
+- Mọi request có xác thực đi qua route handler `/api/proxy/*` của Next.
+- Webhook Stripe được verify bằng `STRIPE_WEBHOOK_SECRET` trước khi xử lý.
