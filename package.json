@@ -1,5 +1,6 @@
 {
-  "name": "server",
+  "name": "mshop-ecommerce",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "build": "turbo run build",
