@@ -16,6 +16,13 @@ const OrderSchema = new Schema(
       type: Number,
       require: true,
     },
+    // Khoá chống trùng đơn: webhook và trang /return có thể cùng chốt 1 session.
+    // sparse để đơn cũ (chưa có field) không bị coi là trùng nhau.
+    paymentSessionId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
     status: {
       type: String,
       require: true,
