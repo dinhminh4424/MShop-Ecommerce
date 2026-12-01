@@ -15,11 +15,23 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
     cart.map(async (item) => {
       const unitAmount = await getStripeProductPrice(item.id);
 
+      // Ảnh theo màu khách chọn, không có thì lấy ảnh đầu tiên
+      const images = (item.images ?? {}) as Record<string, string>;
+      const image = images[item.selectedColor] ?? Object.values(images)[0];
+
       return {
         price_data: {
           currency: "usd",
           product_data: {
             name: item.name,
+            // Stripe không lưu size/màu, nên đính vào metadata để webhook
+            // dựng lại đúng thuộc tính sản phẩm khi tạo đơn
+            metadata: {
+              productId: String(item.id),
+              size: item.selectedSize ?? "",
+              color: item.selectedColor ?? "",
+              image: image ?? "",
+            },
           },
           unit_amount: unitAmount as number,
         },
