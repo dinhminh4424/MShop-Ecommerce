@@ -91,7 +91,9 @@ const newProduct = await call("POST", `${PRODUCT}/products`, {
     price: 49.99,
     sizes: ["M", "L"],
     colors: ["black"],
-    images: { black: "http://localhost:3002/products/featured.png" },
+    // Ảnh phải trỏ tới file có thật trong apps/client/public (featured.png nằm ở
+    // gốc public, không phải trong /products)
+    images: { black: "/products/1g.png" },
     categorySlug: category?.slug,
   },
 });

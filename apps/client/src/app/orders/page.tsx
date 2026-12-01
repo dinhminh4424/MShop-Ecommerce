@@ -1,7 +1,8 @@
-import { orderServiceUrl } from "@/lib/service-url";
+import { orderServiceUrl, productServiceUrl } from "@/lib/service-url";
 import { getSession } from "@/lib/session";
-import { OrderType } from "@repo/types";
-import { ArrowRight, Package, PackageOpen } from "lucide-react";
+import OrderItemImage from "@/components/Order/OrderItemImage";
+import { OrderType, ProductType } from "@repo/types";
+import { ArrowRight, PackageOpen } from "lucide-react";
 import { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
@@ -39,6 +40,48 @@ const fetchOrders = async (): Promise<OrderType[]> => {
   }
 };
 
+// Đơn hàng chỉ lưu tên/số lượng/giá của sản phẩm, nên ảnh và id được tra ngược
+// từ catalog product-service theo tên sản phẩm.
+const fetchProducts = async (): Promise<ProductType[]> => {
+  try {
+    const res = await fetch(`${productServiceUrl}/products`, {
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      return [];
+    }
+
+    const data = await res.json();
+
+    return Array.isArray(data.products) ? (data.products as ProductType[]) : [];
+  } catch (error) {
+    console.error("Failed to fetch products:", error);
+    return [];
+  }
+};
+
+type ProductSnapshot = {
+  id?: number;
+  image?: string;
+};
+
+// Khoá theo tên đã chuẩn hoá để so khớp với tên sản phẩm trong đơn
+const buildProductIndex = (products: ProductType[]) => {
+  const index = new Map<string, ProductSnapshot>();
+
+  for (const product of products) {
+    const images = (product.images ?? {}) as Record<string, string>;
+
+    index.set(product.name.trim().toLowerCase(), {
+      id: product.id,
+      image: Object.values(images)[0],
+    });
+  }
+
+  return index;
+};
+
 const formatAmount = (minorUnits?: number | null) => {
   return `$${((minorUnits ?? 0) / 100).toFixed(2)}`;
 };
@@ -58,7 +101,12 @@ const sortByNewest = (orders: OrderType[]) => {
 };
 
 const OrdersPage = async () => {
-  const orders = sortByNewest(await fetchOrders());
+  const [fetchedOrders, products] = await Promise.all([
+    fetchOrders(),
+    fetchProducts(),
+  ]);
+  const orders = sortByNewest(fetchedOrders);
+  const productIndex = buildProductIndex(products);
 
   if (orders.length === 0) {
     return (
@@ -108,6 +156,8 @@ const OrdersPage = async () => {
       <div className="flex flex-col gap-6">
         {orders.map((order) => {
           const isSuccess = order.status === "success";
+          const itemsCount =
+            order.products?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
           return (
             <div
@@ -149,25 +199,55 @@ const OrdersPage = async () => {
               <div className="flex flex-col gap-4 px-6 py-5">
                 {/* PRODUCTS */}
                 <div className="flex flex-col gap-3">
-                  {order.products?.map((product, index) => (
-                    <div
-                      key={`${product.name}-${index}`}
-                      className="flex items-center justify-between gap-4 text-sm"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Package className="w-4 h-4 text-gray-400 shrink-0" />
-                        <span className="font-medium">{product.name}</span>
-                        <span className="text-gray-500">
-                          x{product.quantity}
+                  <div className="flex items-center justify-between text-xs text-gray-500">
+                    <span>Products</span>
+                    <span>
+                      {itemsCount} {itemsCount === 1 ? "item" : "items"}
+                    </span>
+                  </div>
+                  {order.products?.map((product, index) => {
+                    const snapshot = productIndex.get(
+                      (product.name ?? "").trim().toLowerCase(),
+                    );
+                    const unitPrice = Number(product.price ?? 0);
+
+                    return (
+                      <div
+                        key={`${product.name}-${index}`}
+                        className="flex items-center justify-between gap-4"
+                      >
+                        {/* IMAGE + INFO */}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative w-14 h-[74px] shrink-0 rounded-md overflow-hidden bg-gray-100">
+                            <OrderItemImage
+                              src={snapshot?.image}
+                              alt={product.name ?? "Product"}
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1 min-w-0">
+                            {snapshot?.id ? (
+                              <Link
+                                href={`/products/${snapshot.id}`}
+                                className="text-sm font-medium truncate underline-offset-4 hover:underline"
+                              >
+                                {product.name}
+                              </Link>
+                            ) : (
+                              <span className="text-sm font-medium truncate">
+                                {product.name}
+                              </span>
+                            )}
+                            <span className="text-xs text-gray-500">
+                              {formatAmount(unitPrice)} × {product.quantity}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-sm font-medium shrink-0">
+                          {formatAmount(unitPrice * product.quantity)}
                         </span>
                       </div>
-                      <span className="font-medium">
-                        {formatAmount(
-                          Number(product.price ?? 0) * product.quantity,
-                        )}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <hr className="border-gray-100" />
