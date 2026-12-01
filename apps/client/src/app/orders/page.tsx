@@ -209,6 +209,10 @@ const OrdersPage = async () => {
                     const snapshot = productIndex.get(
                       (product.name ?? "").trim().toLowerCase(),
                     );
+                    // Đơn mới lưu sẵn ảnh/id/size/màu; đơn cũ chỉ có tên nên
+                    // ảnh + id được tra từ catalog.
+                    const image = product.image || snapshot?.image;
+                    const productId = product.productId ?? snapshot?.id;
                     const unitPrice = Number(product.price ?? 0);
 
                     return (
@@ -220,14 +224,14 @@ const OrdersPage = async () => {
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="relative w-14 h-[74px] shrink-0 rounded-md overflow-hidden bg-gray-100">
                             <OrderItemImage
-                              src={snapshot?.image}
+                              src={image}
                               alt={product.name ?? "Product"}
                             />
                           </div>
                           <div className="flex flex-col gap-1 min-w-0">
-                            {snapshot?.id ? (
+                            {productId ? (
                               <Link
-                                href={`/products/${snapshot.id}`}
+                                href={`/products/${productId}`}
                                 className="text-sm font-medium truncate underline-offset-4 hover:underline"
                               >
                                 {product.name}
@@ -240,6 +244,24 @@ const OrdersPage = async () => {
                             <span className="text-xs text-gray-500">
                               {formatAmount(unitPrice)} × {product.quantity}
                             </span>
+                            {(product.size || product.color) && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {product.size && (
+                                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium uppercase text-gray-600">
+                                    Size {product.size}
+                                  </span>
+                                )}
+                                {product.color && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium capitalize text-gray-600">
+                                    <span
+                                      className="h-2 w-2 rounded-full border border-gray-300"
+                                      style={{ backgroundColor: product.color }}
+                                    />
+                                    {product.color}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                         <span className="text-sm font-medium shrink-0">

@@ -104,7 +104,19 @@ await sleep(3500);
 
 const session = await call("POST", `${PAY}/sessions/create-checkout-session`, {
   token: userToken,
-  body: { cart: [{ id: productId, name: `QA Jacket ${stamp}`, quantity: 1 }] },
+  body: {
+    cart: [
+      {
+        id: productId,
+        name: `QA Jacket ${stamp}`,
+        quantity: 1,
+        // Size/màu được payment-service đính vào metadata Stripe để lưu vào đơn
+        selectedSize: "M",
+        selectedColor: "black",
+        images: { black: "/products/1g.png" },
+      },
+    ],
+  },
 });
 step(
   "5. create checkout session",
@@ -175,6 +187,16 @@ step(
   "7. order created from payment.successful",
   !!myOrder,
   myOrder ?? orders.json,
+);
+
+const firstItem = myOrder?.products?.[0];
+step(
+  "7b. product attributes persisted (size/color/image/productId)",
+  firstItem?.size === "M" &&
+    firstItem?.color === "black" &&
+    !!firstItem?.image &&
+    firstItem?.productId === productId,
+  firstItem,
 );
 
 const convo = await call("POST", `${CHAT}/conversations/me`, {
