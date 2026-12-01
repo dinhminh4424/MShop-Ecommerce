@@ -24,9 +24,23 @@ const OrderSchema = new Schema(
     products: {
       type: [
         {
+          // Ảnh chụp sản phẩm tại thời điểm đặt hàng; các field dưới là tuỳ chọn
+          // để đơn cũ (chưa lưu) vẫn đọc được.
+          productId: {
+            type: Number,
+          },
           name: {
             type: String,
             required: true,
+          },
+          image: {
+            type: String,
+          },
+          size: {
+            type: String,
+          },
+          color: {
+            type: String,
           },
           quantity: {
             type: Number,

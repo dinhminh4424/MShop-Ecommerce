@@ -32,6 +32,8 @@ webhookRoute.post("/stripe", async (c) => {
 
         const lineItems = await stripe.checkout.sessions.listLineItems(
           session.id,
+          // Mở rộng product để đọc metadata size/màu/ảnh đã gắn lúc tạo session
+          { expand: ["data.price.product"] },
         );
 
         console.log("PAYMENT SUCCESS:", session.id);
@@ -57,6 +59,28 @@ webhookRoute.post("/stripe", async (c) => {
               .join(", ")
           : "";
 
+        const products = lineItems.data.map((item) => {
+          const expandedProduct = item.price?.product;
+          const metadata =
+            expandedProduct && typeof expandedProduct === "object"
+              ? "metadata" in expandedProduct
+                ? expandedProduct.metadata
+                : undefined
+              : undefined;
+
+          const productId = Number(metadata?.productId);
+
+          return {
+            productId: Number.isFinite(productId) ? productId : undefined,
+            name: item.description,
+            image: metadata?.image || undefined,
+            size: metadata?.size || undefined,
+            color: metadata?.color || undefined,
+            quantity: item.quantity,
+            price: item.price?.unit_amount,
+          };
+        });
+
         // TODO: CREATE ORDER
         await producer.send("payment.successful", {
           value: {
@@ -64,11 +88,7 @@ webhookRoute.post("/stripe", async (c) => {
             email: session.customer_details?.email,
             amount: session.amount_total,
             status: session.payment_status === "paid" ? "success" : "failed",
-            products: lineItems.data.map((item) => ({
-              name: item.description,
-              quantity: item.quantity,
-              price: item.price?.unit_amount,
-            })),
+            products,
             shippingAddress,
           },
         });
