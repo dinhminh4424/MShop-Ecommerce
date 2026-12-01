@@ -3,6 +3,7 @@ import stripe from "../utils/stripe";
 import { shouldBeUser, type AppEnv } from "../middleware/authMiddleware";
 import { CartItemsType } from "@repo/types";
 import { getStripeProductPrice } from "../utils/stripeProduct";
+import { publishOrderForSession } from "../utils/orderFromSession";
 
 const sessionRoute = new Hono<AppEnv>();
 
@@ -71,19 +72,33 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
 sessionRoute.get("/:session_id", async (e) => {
   const session_id = e.req.param("session_id");
 
-  const session = await stripe.checkout.sessions.retrieve(
-    session_id as string,
-    {
-      expand: ["line_items"],
-    },
-  );
+  try {
+    const session = await stripe.checkout.sessions.retrieve(
+      session_id as string,
+    );
 
-  console.log("session: ", session);
+    // Local không có URL công khai nên Stripe không gọi được webhook; khi trình
+    // duyệt quay về trang /return thì chốt đơn luôn tại đây. Gọi lặp lại (F5,
+    // webhook đến sau) vẫn chỉ tạo 1 đơn nhờ unique paymentSessionId.
+    if (session.status === "complete" && session.payment_status === "paid") {
+      await publishOrderForSession(session);
+    }
 
-  return e.json({
-    status: session.status,
-    paymentStatus: session.payment_status,
-  });
+    return e.json({
+      status: session.status,
+      paymentStatus: session.payment_status,
+    });
+  } catch (error) {
+    console.error("Failed to read checkout session:", error);
+
+    return e.json(
+      {
+        error:
+          error instanceof Error ? error.message : "Failed to read session",
+      },
+      500,
+    );
+  }
 });
 
 export default sessionRoute;
