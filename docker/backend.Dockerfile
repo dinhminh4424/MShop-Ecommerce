@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# Ảnh DÙNG CHUNG cho 6 backend ở môi trường local dev:
+# Ảnh DÙNG CHUNG cho 7 backend ở môi trường local dev:
 #   docker compose up -d --build
 # Mỗi container chọn service bằng `command` (pnpm --filter <service> exec tsx ...)
-# nhờ vậy chỉ phải `pnpm install` một lần thay vì 6 lần.
+# nhờ vậy chỉ phải `pnpm install` một lần thay vì 7 lần.
 #
 # Toàn bộ hệ thống chạy local bằng docker compose (docker-compose.yml).
 # docker/service.Dockerfile là biến thể build riêng từng service nếu cần
@@ -31,6 +31,7 @@ RUN pnpm install --frozen-lockfile \
       --filter order-service... \
       --filter payment-service... \
       --filter chat-service... \
+      --filter social-service... \
       --filter email-service...
 
 ENV NODE_ENV=production
