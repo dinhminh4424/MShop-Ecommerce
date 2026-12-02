@@ -2,7 +2,8 @@
 
 import useCartStore from "@/stores/cartStore";
 import { ProductType } from "@repo/types";
-import { Minus, Plus, ShoppingCart } from "lucide-react";
+import { Minus, Plus, Share2, ShoppingCart } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "react-toastify";
@@ -114,6 +115,13 @@ const ProductInteraction = ({
         <Plus className="w-4 h-4" />
         Add To Card
       </button>
+      <Link
+        href={`/social?product=${product.id}`}
+        className="ring-1 ring-gray-300 text-gray-700 px-4 py-2 rounded-md flex items-center justify-center gap-2 text-sm font-medium hover:bg-gray-50"
+      >
+        <Share2 className="w-4 h-4" />
+        Chia sẻ lên cộng đồng
+      </Link>
       <button
         onClick={() => {}}
         className="ring-1 ring-gray-400 shadow-lg text-gray-800 px-4 py-2 rounded-md flex items-center justify-center gap-2 text-sm font-medium"

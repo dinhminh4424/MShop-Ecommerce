@@ -12,23 +12,24 @@ Trình duyệt ──► client  :3002   (storefront, Next.js)
       /api/proxy/*, /api/auth/*   ← route handler phía server, gắn token httpOnly
                      │
               network `ecom` (Docker)
-   ┌─────────┬───────┴──────┬──────────┬─────────┬────────┐
-   ▼         ▼              ▼          ▼         ▼        ▼
- auth    product         order     payment    chat     email
- :8003    :8000          :8001      :8002     :8004   (worker)
-   │         │              │          │         │        │
- postgres  postgres       mongo      kafka     mongo    kafka
+   ┌─────────┬───────┴──────┬──────────┬─────────┬────────┬────────┐
+   ▼         ▼              ▼          ▼         ▼        ▼        ▼
+ auth    product         order     payment    chat     social   email
+ :8003    :8000          :8001      :8002     :8004    :8005    (worker)
+   │         │              │          │         │        │        │
+ postgres  postgres       mongo      kafka     mongo    mongo    kafka
 ```
 
 | Thành phần | Cổng (host) | Mô tả                                                     |
 | ---------- | ----------- | --------------------------------------------------------- |
-| `client`   | 3002        | Storefront: sản phẩm, giỏ hàng, thanh toán, chat          |
+| `client`   | 3002        | Storefront: sản phẩm, giỏ hàng, thanh toán, chat, cộng đồng |
 | `admin`    | 3003        | Quản trị: sản phẩm, đơn hàng, người dùng, hộp thư         |
 | `product`  | 8000        | Sản phẩm, danh mục, review (PostgreSQL + Prisma)          |
 | `order`    | 8001        | Đơn hàng (MongoDB), nghe sự kiện thanh toán từ Kafka      |
 | `payment`  | 8002        | Stripe checkout session + webhook xác thực chữ ký         |
 | `auth`     | 8003        | Đăng ký/đăng nhập, access/refresh token                   |
 | `chat`     | 8004        | Hội thoại realtime (socket.io), upload tệp                |
+| `social`   | 8005        | Cộng đồng: bài viết, theo dõi, bình luận, tin nhắn riêng |
 | `email`    | —           | Gửi mail giao dịch qua Gmail SMTP theo sự kiện Kafka      |
 
 ## Tech stack
@@ -69,7 +70,7 @@ apps/
   client/          storefront (Next.js)
   admin/           dashboard quản trị (Next.js)
   auth-service/    product-service/  order-service/
-  payment-service/ chat-service/     email-service/
+  payment-service/ chat-service/     social-service/  email-service/
 packages/
   auth/            ký & verify JWT
   types/           type dùng chung
@@ -77,6 +78,7 @@ packages/
   product-db/      Prisma schema + migration
   order-db/        Mongoose model đơn hàng
   chat-db/         Mongoose model hội thoại
+  social-db/       Mongoose model bài viết / theo dõi / tin nhắn riêng
   eslint-config/   typescript-config/   ui/
 docker/            Dockerfile backend & frontend
 docs/              runbook vận hành
@@ -93,6 +95,26 @@ scripts/           e2e-smoke.mjs
 | `pnpm check-types`       | Kiểm tra type toàn monorepo                     |
 | `pnpm e2e:smoke`         | Smoke test E2E: đăng ký → thanh toán → đơn hàng |
 | `pnpm --filter @repo/product-db db:migrate` | Áp migration Prisma             |
+
+## Cộng đồng (social-service)
+
+Mở http://localhost:3002/social để dùng mạng xã hội của storefront:
+
+- **Bảng tin** (`/social`): đăng bài kèm ảnh, chia sẻ sản phẩm, like và bình luận; tab *Đang theo dõi* chỉ hiện bài của người mình follow.
+- **Hồ sơ** (`/social/u/<userId>`): xem bài viết, theo dõi/bỏ theo dõi, sửa giới thiệu, mở hội thoại.
+- **Tin nhắn** (`/social/messages`): nhắn tin riêng 1-1, cập nhật realtime qua socket.io.
+- Nút **Chia sẻ lên cộng đồng** trên trang chi tiết sản phẩm mở composer với sản phẩm đính kèm sẵn.
+
+Ảnh bài viết lưu ở volume `social_uploads` (`apps/social-service/uploads`), dữ liệu ở database `social` trên container Mongo. Không cần migrate: collection được tạo tự động ở lần ghi đầu tiên.
+
+Khi chạy frontend trên HOST (`pnpm --filter client dev`), thêm vào `apps/client/.env`:
+
+```bash
+NEXT_PUBLIC_SOCIAL_SERVICE_URL=http://localhost:8005
+SOCIAL_SERVICE_URL=http://localhost:8005
+```
+
+và chạy social-service bằng `pnpm --filter social-service dev` (đã có `apps/social-service/.env` trỏ về Mongo `localhost:27018`).
 
 ## Quy ước Git
 

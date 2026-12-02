@@ -14,6 +14,9 @@ const SERVICE_URLS: Record<string, string | undefined> = {
     process.env.NEXT_PUBLIC_PAYMENT_SERVICE_URL,
   chat:
     process.env.CHAT_SERVICE_URL ?? process.env.NEXT_PUBLIC_CHAT_SERVICE_URL,
+  social:
+    process.env.SOCIAL_SERVICE_URL ??
+    process.env.NEXT_PUBLIC_SOCIAL_SERVICE_URL,
   auth:
     process.env.AUTH_SERVICE_URL ?? process.env.NEXT_PUBLIC_AUTH_SERVICE_URL,
 };
