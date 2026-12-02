@@ -10,4 +10,5 @@ export const productApi = `${API_PROXY}/product`;
 export const orderApi = `${API_PROXY}/order`;
 export const paymentApi = `${API_PROXY}/payment`;
 export const chatApi = `${API_PROXY}/chat`;
+export const socialApi = `${API_PROXY}/social`;
 export const authApi = `${API_PROXY}/auth`;

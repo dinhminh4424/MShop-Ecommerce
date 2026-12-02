@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import React from "react";
 import SearchBar from "./SearchBar";
-import { Bell, Home } from "lucide-react";
+import { Bell, Home, MessageSquare, Users } from "lucide-react";
 import ShoppingCartIcon from "./ShoppingCartIcon";
 import { useAuth } from "./providers/AuthProvider";
 import ProfileButton from "./ProfileButton";
@@ -33,6 +33,12 @@ const Navbar = () => {
         <SearchBar />
         <Link href="/">
           <Home className="w-4 h-4 text-gray-600" />
+        </Link>
+        <Link href="/social" aria-label="Cộng đồng">
+          <Users className="w-4 h-4 text-gray-600" />
+        </Link>
+        <Link href="/social/messages" aria-label="Tin nhắn cộng đồng">
+          <MessageSquare className="w-4 h-4 text-gray-600" />
         </Link>
         <Bell className="w-4 h-4 text-gray-600" />
         <ShoppingCartIcon />

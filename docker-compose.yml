@@ -34,6 +34,7 @@ x-frontend: &frontend
     ORDER_SERVICE_URL: http://order:8001
     PAYMENT_SERVICE_URL: http://payment:8002
     CHAT_SERVICE_URL: http://chat:8004
+    SOCIAL_SERVICE_URL: http://social:8005
     # Browser → port đã publish ra host
     NEXT_PUBLIC_API_PROXY: /api/proxy
     NEXT_PUBLIC_AUTH_SERVICE_URL: http://localhost:8003
@@ -41,6 +42,7 @@ x-frontend: &frontend
     NEXT_PUBLIC_ORDER_SERVICE_URL: http://localhost:8001
     NEXT_PUBLIC_PAYMENT_SERVICE_URL: http://localhost:8002
     NEXT_PUBLIC_CHAT_SERVICE_URL: http://localhost:8004
+    NEXT_PUBLIC_SOCIAL_SERVICE_URL: http://localhost:8005
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ${NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:-dh7qxjnde}
     JWT_SECRET: ${JWT_SECRET}
     # Bind mount trên macOS không phát inotify → bật polling để hot reload chạy
@@ -243,6 +245,28 @@ services:
           "fetch('http://127.0.0.1:8004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
 
+  social:
+    <<: *backend
+    command:
+      ["pnpm", "--filter", "social-service", "exec", "tsx", "src/index.ts"]
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      MONGO_URL: ${MONGO_URL_SOCIAL:-mongodb://admin:123456@mongo:27017/social?authSource=admin}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+    ports: ["127.0.0.1:8005:8005"]
+    volumes: [social_uploads:/app/apps/social-service/uploads]
+    depends_on:
+      mongo: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8005/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+
   email:
     <<: *backend
     command:
@@ -264,12 +288,14 @@ services:
       ORDER_SERVICE_URL: http://order:8001
       PAYMENT_SERVICE_URL: http://payment:8002
       CHAT_SERVICE_URL: http://chat:8004
+      SOCIAL_SERVICE_URL: http://social:8005
       NEXT_PUBLIC_API_PROXY: /api/proxy
       NEXT_PUBLIC_AUTH_SERVICE_URL: http://localhost:8003
       NEXT_PUBLIC_PRODUCT_SERVICE_URL: http://localhost:8000
       NEXT_PUBLIC_ORDER_SERVICE_URL: http://localhost:8001
       NEXT_PUBLIC_PAYMENT_SERVICE_URL: http://localhost:8002
       NEXT_PUBLIC_CHAT_SERVICE_URL: http://localhost:8004
+      NEXT_PUBLIC_SOCIAL_SERVICE_URL: http://localhost:8005
       NEXT_PUBLIC_ADMIN_URL: http://localhost:3003
       NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ${NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:-dh7qxjnde}
       JWT_SECRET: ${JWT_SECRET}
@@ -336,6 +362,7 @@ volumes:
   mongodata:
   kafkadata:
   chat_uploads:
+  social_uploads:
 
 networks:
   ecom:

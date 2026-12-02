@@ -19,7 +19,7 @@ Trình duyệt ──► http://localhost:3002  (client, Next.js dev trong conta
                           │
                           ▼
         network `ecom`: auth:8003 · product:8000 · order:8001
-                        payment:8002 · chat:8004 · email
+                        payment:8002 · chat:8004 · social:8005 · email
                           │
         ┌─────────────────┼──────────────────┐
         ▼                 ▼                  ▼
