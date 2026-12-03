@@ -59,7 +59,9 @@ export const requireUser = async (
   const identity = resolveIdentity(request);
 
   if (!identity) {
-    return reply.status(401).send({ message: "Bạn cần đăng nhập để tiếp tục!" });
+    return reply
+      .status(401)
+      .send({ message: "Bạn cần đăng nhập để tiếp tục!" });
   }
 
   attachIdentity(request, identity);

@@ -23,7 +23,7 @@ Trình duyệt ──► http://localhost:3002  (client, Next.js dev trong conta
                           │
         ┌─────────────────┼──────────────────┐
         ▼                 ▼                  ▼
-   postgres:5432     mongo:27017        kafka:9092
+   postgres:5432     mongo:27017        kafka:9092 · redis:6379
 ```
 
 ## Quy ước chung

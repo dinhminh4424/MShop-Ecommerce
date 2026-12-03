@@ -1,11 +1,14 @@
 import { db } from "@repo/product-db";
 import { Request, Response } from "express";
+import { cacheTtl, invalidateCache, remember } from "../utils/cache";
 
 export const createCategory = async (req: Request, res: Response) => {
   try {
     const category = await db.orm.public.Category.create({
       ...req.body,
     });
+
+    await invalidateCache("categories");
 
     res.status(201).json({
       message: "Category created successfully! 🎉",
@@ -64,6 +67,8 @@ export const updateCategory = async (req: Request, res: Response) => {
       slug: slug ?? existing.slug,
     });
 
+    await invalidateCache("categories");
+
     res.status(200).json({
       message: "Category update successfully! 🎉",
       category: updateCategory,
@@ -108,6 +113,8 @@ export const deleteCategory = async (req: Request, res: Response) => {
       category.id.eq(categoryId),
     ).delete();
 
+    await invalidateCache("categories");
+
     res.status(200).json({
       message: "Category deleted successfully! 🎉",
       category: existing,
@@ -121,10 +128,25 @@ export const deleteCategory = async (req: Request, res: Response) => {
   }
 };
 export const getCategories = async (req: Request, res: Response) => {
-  const categories = await db.orm.public.Category.all();
-  res.status(200).json({
-    message: "Get Categories successfully! 🎉",
-    categories: categories,
-  });
+  try {
+    const { value: categories, hit } = await remember({
+      scope: "categories",
+      name: "list",
+      ttl: cacheTtl.categories,
+      load: () => db.orm.public.Category.all(),
+    });
+
+    res.set("X-Cache", hit ? "HIT" : "MISS");
+    res.status(200).json({
+      message: "Get Categories successfully! 🎉",
+      categories: categories,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to get categories",
+    });
+  }
 };
 export const getCategory = async (req: Request, res: Response) => {};

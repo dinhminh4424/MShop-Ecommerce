@@ -145,9 +145,7 @@ export const dmRoute = async (fastify: FastifyInstance) => {
       const thread = await DmThread.findById(id);
 
       if (!thread) {
-        return reply
-          .status(404)
-          .send({ message: "Không tìm thấy hội thoại!" });
+        return reply.status(404).send({ message: "Không tìm thấy hội thoại!" });
       }
 
       if (!thread.participants.some((item) => item.userId === me)) {
@@ -187,9 +185,7 @@ export const dmRoute = async (fastify: FastifyInstance) => {
       const thread = await DmThread.findById(id);
 
       if (!thread) {
-        return reply
-          .status(404)
-          .send({ message: "Không tìm thấy hội thoại!" });
+        return reply.status(404).send({ message: "Không tìm thấy hội thoại!" });
       }
 
       if (!thread.participants.some((item) => item.userId === me.userId)) {
@@ -254,9 +250,7 @@ export const dmRoute = async (fastify: FastifyInstance) => {
       const thread = await DmThread.findById(id);
 
       if (!thread) {
-        return reply
-          .status(404)
-          .send({ message: "Không tìm thấy hội thoại!" });
+        return reply.status(404).send({ message: "Không tìm thấy hội thoại!" });
       }
 
       if (!thread.participants.some((item) => item.userId === me)) {
