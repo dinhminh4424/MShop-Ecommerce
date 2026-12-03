@@ -19,9 +19,11 @@ Thời gian lần đầu: ~10 phút (chủ yếu là build image).
 | `order`    | Đơn hàng                   | http://localhost:8001         |
 | `payment`  | Stripe checkout            | http://localhost:8002         |
 | `chat`     | Chat realtime (socket.io)  | http://localhost:8004         |
+| `social`   | Cộng đồng: bài viết, DM    | http://localhost:8005         |
 | `email`    | Gửi mail qua Kafka         | — (không mở cổng)             |
 | `postgres` | PostgreSQL 17              | `localhost:5423`              |
 | `mongo`    | MongoDB 7                  | `localhost:27018`             |
+| `redis`    | Cache đọc product-service  | `localhost:6380`              |
 | `kafka`    | Kafka (KRaft)              | `localhost:9094`              |
 
 Bên trong network `ecom`, các container gọi nhau bằng **tên service**:
@@ -58,7 +60,7 @@ bạn không phải sửa gì thêm.
 docker compose up -d --build
 ```
 
-Lần đầu sẽ build 2 image dùng chung: `ecom-backend:local` (6 backend) và
+Lần đầu sẽ build 2 image dùng chung: `ecom-backend:local` (7 backend) và
 `ecom-frontend:local` (2 frontend). Các lần sau chỉ cần:
 
 ```bash
@@ -100,7 +102,7 @@ Hoặc phục hồi từ bản dump có sẵn:
 docker compose exec -T postgres psql -U admin -d products < backups/products-local-2026-11-28-1418.sql
 ```
 
-MongoDB không cần seed: `order` và `chat` tự tạo collection khi có dữ liệu đầu tiên.
+MongoDB không cần seed: `order`, `chat` và `social` tự tạo collection khi có dữ liệu đầu tiên.
 Dữ liệu Mongo cũ nằm trên Atlas **không** tự chuyển sang — nếu cần, export/import thủ công.
 
 ---
@@ -113,8 +115,10 @@ curl -s -o /dev/null -w "order     %{http_code}\n" http://localhost:8001/health
 curl -s -o /dev/null -w "payment   %{http_code}\n" http://localhost:8002/health
 curl -s -o /dev/null -w "auth      %{http_code}\n" http://localhost:8003/health
 curl -s -o /dev/null -w "chat      %{http_code}\n" http://localhost:8004/health
+curl -s -o /dev/null -w "social    %{http_code}\n" http://localhost:8005/health
 curl -s -o /dev/null -w "client    %{http_code}\n" http://localhost:3002/
 curl -s -o /dev/null -w "admin     %{http_code}\n" http://localhost:3003/sign-in
+docker compose exec -T redis redis-cli ping   # PONG
 ```
 
 Tất cả phải trả `200`. Dữ liệu đi qua proxy của Next (đúng thiết kế):
@@ -136,13 +140,14 @@ pnpm e2e:smoke
 
 ## Bước 5 — Vòng lặp phát triển
 
-| Bạn sửa gì                                                     | Cần làm gì                                                      |
-| -------------------------------------------------------------- | --------------------------------------------------------------- |
-| `apps/*/src`, `packages/*/src`                                 | Không cần làm gì — bind mount + hot reload tự nhận              |
-| `apps/*/next.config.ts`, `tsconfig.json`, `postcss.config.mjs` | `docker compose restart client admin`                           |
-| Thêm/bớt dependency (`package.json`, lockfile)                 | `docker compose build client admin` (hoặc `auth`… ) rồi `up -d` |
-| `docker-compose.yml`, `.env`                                   | `docker compose up -d`                                          |
-| Prisma schema (`packages/product-db`)                          | `pnpm --filter @repo/product-db db:migrate`                     |
+| Bạn sửa gì                                                     | Cần làm gì                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------- |
+| `apps/client`, `apps/admin` (`src`, `public`)                  | Không cần làm gì — bind mount + hot reload tự nhận         |
+| Backend `apps/*-service/src`, `packages/*/src`                 | `docker compose build auth` (image dùng chung) rồi `up -d` |
+| `apps/*/next.config.ts`, `tsconfig.json`, `postcss.config.mjs` | `docker compose restart client admin`                      |
+| Thêm/bớt dependency (`package.json`, lockfile)                 | `docker compose build auth client admin` rồi `up -d`       |
+| `docker-compose.yml`, `.env`                                   | `docker compose up -d`                                     |
+| Prisma schema (`packages/product-db`)                          | `pnpm --filter @repo/product-db db:migrate`                |
 
 Xem log:
 
@@ -177,7 +182,7 @@ Dung lượng image có thể dọn bằng `docker image prune -f` (image cũ kh
 Khi cần debug frontend nhanh hơn (hot reload native, không polling):
 
 ```bash
-docker compose up -d postgres mongo kafka auth product order payment chat email
+docker compose up -d postgres mongo kafka auth product order payment chat social email
 pnpm --filter client dev     # terminal 1 → http://localhost:3002
 pnpm --filter admin dev      # terminal 2 → http://localhost:3003
 ```
@@ -189,24 +194,25 @@ và các biến server-only `*_SERVICE_URL` không được set → code tự fa
 
 ## Lỗi thường gặp
 
-| Hiện tượng                                               | Nguyên nhân                                                              | Cách sửa                                                                                     |
-| -------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `kafka Exited (137)`                                     | Docker Desktop thiếu RAM (Kafka cần ~640MB)                              | Tăng RAM cho Docker Desktop (Settings → Resources ≥ 8GB) rồi `docker compose up -d`          |
-| `EADDRINUSE` / port đã dùng                              | `pnpm dev` cũ còn chạy, hoặc `mongod` chiếm 27017                        | `lsof -tiTCP:3002 -sTCP:LISTEN \| xargs kill`; Mongo đã publish ở **27018** để tránh va chạm |
-| `ECONNREFUSED auth:8003` trong log frontend              | Backend chưa healthy                                                     | `docker compose ps`, `docker compose logs auth`                                              |
-| Trang 500 với `fetch failed` ở Server Component          | Thiếu biến `*_SERVICE_URL` server-side                                   | Kiểm tra `environment` của `client`/`admin` trong `docker-compose.yml`, rồi `up -d` lại      |
-| `{"message":"Unknown service: ..."}` từ `/api/proxy/...` | Tên service trên URL sai (`product`, `order`, `payment`, `chat`, `auth`) | Dùng đúng tên; xem `app/api/proxy/[service]/route.ts`                                        |
-| Đăng nhập 200 nhưng vẫn bị đá về sign-in                 | `JWT_SECRET` không khớp giữa `.env` gốc và `apps/*/.env`                 | So sánh 3 nơi, sửa rồi `docker compose restart client admin`                                 |
-| Sửa code mà container không cập nhật                     | File bạn sửa nằm ngoài `src` (config), hoặc là dependency                | Bind mount chỉ áp cho `src` + `public`; còn lại phải `build` + `up -d`                       |
-| Mongo báo `Authentication failed`                        | `MONGO_URL` thiếu `?authSource=admin`                                    | Dùng đúng: `mongodb://admin:123456@mongo:27017/ecommerce?authSource=admin`                   |
-| Admin không đăng nhập được vì chưa có tài khoản          | Chưa seed                                                                | Chạy `seed:admin` ở Bước 3                                                                   |
+| Hiện tượng                                               | Nguyên nhân                                                                        | Cách sửa                                                                                     |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `kafka Exited (137)`                                     | Docker Desktop thiếu RAM (Kafka cần ~640MB)                                        | Tăng RAM cho Docker Desktop (Settings → Resources ≥ 8GB) rồi `docker compose up -d`          |
+| `EADDRINUSE` / port đã dùng                              | `pnpm dev` cũ còn chạy, hoặc `mongod` chiếm 27017                                  | `lsof -tiTCP:3002 -sTCP:LISTEN \| xargs kill`; Mongo đã publish ở **27018** để tránh va chạm |
+| `ECONNREFUSED auth:8003` trong log frontend              | Backend chưa healthy                                                               | `docker compose ps`, `docker compose logs auth`                                              |
+| `X-Cache` luôn `MISS`                                    | Redis chưa lên / unhealthy — API vẫn chạy bình thường từ Postgres                  | `docker compose ps redis`, `docker compose logs redis`                                       |
+| Trang 500 với `fetch failed` ở Server Component          | Thiếu biến `*_SERVICE_URL` server-side                                             | Kiểm tra `environment` của `client`/`admin` trong `docker-compose.yml`, rồi `up -d` lại      |
+| `{"message":"Unknown service: ..."}` từ `/api/proxy/...` | Tên service trên URL sai (`product`, `order`, `payment`, `chat`, `social`, `auth`) | Dùng đúng tên; xem `app/api/proxy/[service]/route.ts`                                        |
+| Đăng nhập 200 nhưng vẫn bị đá về sign-in                 | `JWT_SECRET` không khớp giữa `.env` gốc và `apps/*/.env`                           | So sánh 3 nơi, sửa rồi `docker compose restart client admin`                                 |
+| Sửa code mà container không cập nhật                     | Bind mount chỉ áp cho frontend; backend COPY source lúc build                      | Frontend sửa trong `src`/`public`; backend `docker compose build auth` rồi `up -d`           |
+| Mongo báo `Authentication failed`                        | `MONGO_URL` thiếu `?authSource=admin`                                              | Dùng đúng: `mongodb://admin:123456@mongo:27017/ecommerce?authSource=admin`                   |
+| Admin không đăng nhập được vì chưa có tài khoản          | Chưa seed                                                                          | Chạy `seed:admin` ở Bước 3                                                                   |
 
 ---
 
 ## Ghi chú
 
 - Không commit `.env` (đã gitignore). Không có secret nào nằm trong git.
-- Image dùng chung: sửa `docker/backend.Dockerfile` ảnh hưởng 6 backend,
+- Image dùng chung: sửa `docker/backend.Dockerfile` ảnh hưởng 7 backend,
   `docker/frontend.Dockerfile` ảnh hưởng 2 frontend.
 - Ảnh sản phẩm seed bởi E2E lưu URL tuyệt đối `http://localhost:3002/products/...`
   và đã được khai báo trong `remotePatterns` của `apps/*/next.config.ts`.

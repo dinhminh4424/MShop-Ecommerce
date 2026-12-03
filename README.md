@@ -17,27 +17,28 @@ Trình duyệt ──► client  :3002   (storefront, Next.js)
  auth    product         order     payment    chat     social   email
  :8003    :8000          :8001      :8002     :8004    :8005    (worker)
    │         │              │          │         │        │        │
- postgres  postgres       mongo      kafka     mongo    mongo    kafka
+ postgres  postgres+redis mongo      kafka     mongo    mongo    kafka
 ```
 
-| Thành phần | Cổng (host) | Mô tả                                                     |
-| ---------- | ----------- | --------------------------------------------------------- |
+| Thành phần | Cổng (host) | Mô tả                                                       |
+| ---------- | ----------- | ----------------------------------------------------------- |
 | `client`   | 3002        | Storefront: sản phẩm, giỏ hàng, thanh toán, chat, cộng đồng |
-| `admin`    | 3003        | Quản trị: sản phẩm, đơn hàng, người dùng, hộp thư         |
-| `product`  | 8000        | Sản phẩm, danh mục, review (PostgreSQL + Prisma)          |
-| `order`    | 8001        | Đơn hàng (MongoDB), nghe sự kiện thanh toán từ Kafka      |
-| `payment`  | 8002        | Stripe checkout session + webhook xác thực chữ ký         |
-| `auth`     | 8003        | Đăng ký/đăng nhập, access/refresh token                   |
-| `chat`     | 8004        | Hội thoại realtime (socket.io), upload tệp                |
-| `social`   | 8005        | Cộng đồng: bài viết, theo dõi, bình luận, tin nhắn riêng |
-| `email`    | —           | Gửi mail giao dịch qua Gmail SMTP theo sự kiện Kafka      |
+| `admin`    | 3003        | Quản trị: sản phẩm, đơn hàng, người dùng, hộp thư           |
+| `product`  | 8000        | Sản phẩm, danh mục, review (PostgreSQL + Prisma)            |
+| `order`    | 8001        | Đơn hàng (MongoDB), nghe sự kiện thanh toán từ Kafka        |
+| `payment`  | 8002        | Stripe checkout session + webhook xác thực chữ ký           |
+| `auth`     | 8003        | Đăng ký/đăng nhập, access/refresh token                     |
+| `chat`     | 8004        | Hội thoại realtime (socket.io), upload tệp                  |
+| `social`   | 8005        | Cộng đồng: bài viết, theo dõi, bình luận, tin nhắn riêng    |
+| `redis`    | 6380        | Cache đọc cho `product-service` (TTL + invalidate khi ghi)  |
+| `email`    | —           | Gửi mail giao dịch qua Gmail SMTP theo sự kiện Kafka        |
 
 ## Tech stack
 
 - **Frontend**: Next.js 15 (App Router, Turbopack), React 19, Tailwind CSS v4, zustand
 - **Backend**: Node.js 24, TypeScript, Express 5 / Fastify, socket.io
 - **Dữ liệu**: PostgreSQL 17 + Prisma 8, MongoDB 7 + Mongoose
-- **Hạ tầng**: Docker Compose, Apache Kafka 3.9 (KRaft), Turborepo, pnpm workspace
+- **Hạ tầng**: Docker Compose, Apache Kafka 3.9 (KRaft), Redis 7, Turborepo, pnpm workspace
 
 ## Bắt đầu
 
@@ -87,20 +88,20 @@ scripts/           e2e-smoke.mjs
 
 ## Lệnh thường dùng
 
-| Lệnh                     | Tác dụng                                        |
-| ------------------------ | ----------------------------------------------- |
-| `docker compose up -d`   | Bật toàn bộ stack                               |
-| `docker compose logs -f` | Theo dõi log                                    |
-| `pnpm lint`              | Lint toàn monorepo (Turborepo)                  |
-| `pnpm check-types`       | Kiểm tra type toàn monorepo                     |
-| `pnpm e2e:smoke`         | Smoke test E2E: đăng ký → thanh toán → đơn hàng |
-| `pnpm --filter @repo/product-db db:migrate` | Áp migration Prisma             |
+| Lệnh                                        | Tác dụng                                        |
+| ------------------------------------------- | ----------------------------------------------- |
+| `docker compose up -d`                      | Bật toàn bộ stack                               |
+| `docker compose logs -f`                    | Theo dõi log                                    |
+| `pnpm lint`                                 | Lint toàn monorepo (Turborepo)                  |
+| `pnpm check-types`                          | Kiểm tra type toàn monorepo                     |
+| `pnpm e2e:smoke`                            | Smoke test E2E: đăng ký → thanh toán → đơn hàng |
+| `pnpm --filter @repo/product-db db:migrate` | Áp migration Prisma                             |
 
 ## Cộng đồng (social-service)
 
 Mở http://localhost:3002/social để dùng mạng xã hội của storefront:
 
-- **Bảng tin** (`/social`): đăng bài kèm ảnh, chia sẻ sản phẩm, like và bình luận; tab *Đang theo dõi* chỉ hiện bài của người mình follow.
+- **Bảng tin** (`/social`): đăng bài kèm ảnh, chia sẻ sản phẩm, like và bình luận; tab _Đang theo dõi_ chỉ hiện bài của người mình follow.
 - **Hồ sơ** (`/social/u/<userId>`): xem bài viết, theo dõi/bỏ theo dõi, sửa giới thiệu, mở hội thoại.
 - **Tin nhắn** (`/social/messages`): nhắn tin riêng 1-1, cập nhật realtime qua socket.io.
 - Nút **Chia sẻ lên cộng đồng** trên trang chi tiết sản phẩm mở composer với sản phẩm đính kèm sẵn.
@@ -115,6 +116,32 @@ SOCIAL_SERVICE_URL=http://localhost:8005
 ```
 
 và chạy social-service bằng `pnpm --filter social-service dev` (đã có `apps/social-service/.env` trỏ về Mongo `localhost:27018`).
+
+Cache của product-service khi chạy trên HOST dùng Redis đã publish:
+
+```bash
+REDIS_URL=redis://localhost:6380   # apps/product-service/.env
+```
+
+## Cache sản phẩm (Redis)
+
+`product-service` cache read-through cho các API đọc nhiều, dùng container `redis`
+(`redis://redis:6379` trong network `ecom`, publish `localhost:6380` cho HOST):
+
+| Endpoint            | Key                                 | TTL mặc định |
+| ------------------- | ----------------------------------- | ------------ |
+| `GET /products`     | `cache:products:v<ver>:list:<hash>` | 60s          |
+| `GET /products/:id` | `cache:products:v<ver>:item:<id>`   | 120s         |
+| `GET /categories`   | `cache:categories:v<ver>:list`      | 300s         |
+
+- Response có header `X-Cache: HIT | MISS` để kiểm tra nhanh.
+- Mọi thao tác ghi (tạo/sửa/xoá sản phẩm, đổi trạng thái review, thêm/sửa/xoá danh mục)
+  tăng `cache:version:<scope>`; key cũ thành mồ côi và tự hết hạn theo TTL — không cần
+  `SCAN`/`KEYS` trên Redis.
+- Redis chết thì API vẫn trả `200` từ Postgres (`X-Cache: MISS`), `/health` báo
+  `cache: "down"` và tự nối lại khi Redis lên.
+- `GET /cache/stats` (chỉ admin) trả hit/miss, hit rate, lỗi, TTL và bộ nhớ Redis.
+- TTL đổi bằng `CACHE_TTL_PRODUCTS` / `CACHE_TTL_PRODUCT` / `CACHE_TTL_CATEGORIES` (giây).
 
 ## Quy ước Git
 
