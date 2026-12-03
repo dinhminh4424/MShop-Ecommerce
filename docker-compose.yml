@@ -97,6 +97,31 @@ services:
       start_period: 20s
     networks: [ecom]
 
+  # Redis chỉ dùng làm cache đọc cho product-service (không lưu dữ liệu gốc).
+  # Publish 6380 trên host để không đụng Redis cài sẵn; apps/product-service/.env dùng localhost:6380.
+  redis:
+    image: redis:7-alpine
+    command:
+      [
+        "redis-server",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+      ]
+    ports: ["127.0.0.1:6380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks: [ecom]
+
   kafka:
     image: apache/kafka:3.9.0
     environment:
@@ -164,10 +189,15 @@ services:
       DATABASE_URL: ${DATABASE_URL_RDS:-postgresql://admin:123456@postgres:5432/products?schema=public}
       KAFKA_BROKERS: kafka:9092
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      REDIS_URL: ${REDIS_URL_PRODUCT:-redis://redis:6379}
+      CACHE_TTL_PRODUCTS: ${CACHE_TTL_PRODUCTS:-60}
+      CACHE_TTL_PRODUCT: ${CACHE_TTL_PRODUCT:-120}
+      CACHE_TTL_CATEGORIES: ${CACHE_TTL_CATEGORIES:-300}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
+      redis: { condition: service_healthy }
     healthcheck:
       <<: *healthcheck
       test:
