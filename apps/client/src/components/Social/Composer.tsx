@@ -127,7 +127,9 @@ const Composer = ({
     >
       <div className="flex gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-800 text-sm font-medium text-white">
-          {displayNameOf(user ?? {}).charAt(0).toUpperCase()}
+          {displayNameOf(user ?? {})
+            .charAt(0)
+            .toUpperCase()}
         </div>
         <textarea
           value={content}

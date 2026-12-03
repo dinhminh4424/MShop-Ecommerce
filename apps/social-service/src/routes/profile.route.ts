@@ -130,7 +130,9 @@ export const profileRoute = async (fastify: FastifyInstance) => {
       const target = await Profile.findOne({ userId });
 
       if (!target) {
-        return reply.status(404).send({ message: "Không tìm thấy người dùng!" });
+        return reply
+          .status(404)
+          .send({ message: "Không tìm thấy người dùng!" });
       }
 
       const me = await ensureProfile(request);
@@ -200,7 +202,9 @@ export const profileRoute = async (fastify: FastifyInstance) => {
       const target = await Profile.findOne({ userId });
 
       if (!target) {
-        return reply.status(404).send({ message: "Không tìm thấy người dùng!" });
+        return reply
+          .status(404)
+          .send({ message: "Không tìm thấy người dùng!" });
       }
 
       return reply.send(toProfileDTO(target, me.userId, false));

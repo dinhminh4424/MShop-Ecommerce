@@ -1,10 +1,4 @@
-import {
-  Follow,
-  Post,
-  PostComment,
-  PostLike,
-  Profile,
-} from "@repo/social-db";
+import { Follow, Post, PostComment, PostLike, Profile } from "@repo/social-db";
 import type { SocialProductRefType } from "@repo/types";
 import type { FastifyInstance } from "fastify";
 import { optionalUser, requireUser } from "../utils/auth.js";
@@ -40,8 +34,7 @@ const normalizeProduct = (value: unknown): SocialProductRefType | null => {
     id,
     name,
     price: Number(input.price) || 0,
-    image:
-      typeof input.image === "string" ? input.image.slice(0, 500) : "",
+    image: typeof input.image === "string" ? input.image.slice(0, 500) : "",
   };
 };
 
@@ -53,61 +46,65 @@ const normalizeImage = (value: unknown) =>
 
 export const postRoute = async (fastify: FastifyInstance) => {
   // Feed: `scope=following` chỉ lấy bài của người mình theo dõi + của mình
-  fastify.get("/posts", { preHandler: optionalUser }, async (request, reply) => {
-    const query = request.query as FeedQuery;
-    const viewerId = request.userId ?? null;
+  fastify.get(
+    "/posts",
+    { preHandler: optionalUser },
+    async (request, reply) => {
+      const query = request.query as FeedQuery;
+      const viewerId = request.userId ?? null;
 
-    const limit = Math.min(
-      Math.max(Number(query.limit) || DEFAULT_FEED_LIMIT, 1),
-      MAX_FEED_LIMIT,
-    );
+      const limit = Math.min(
+        Math.max(Number(query.limit) || DEFAULT_FEED_LIMIT, 1),
+        MAX_FEED_LIMIT,
+      );
 
-    const filter: Record<string, unknown> = {};
+      const filter: Record<string, unknown> = {};
 
-    if (query.authorId) {
-      filter.authorId = query.authorId;
-    }
-
-    if (query.scope === "following") {
-      if (!viewerId) {
-        return reply
-          .status(401)
-          .send({ message: "Bạn cần đăng nhập để xem bảng tin này!" });
+      if (query.authorId) {
+        filter.authorId = query.authorId;
       }
 
-      const follows = await Follow.find({ followerId: viewerId })
-        .select("followingId")
+      if (query.scope === "following") {
+        if (!viewerId) {
+          return reply
+            .status(401)
+            .send({ message: "Bạn cần đăng nhập để xem bảng tin này!" });
+        }
+
+        const follows = await Follow.find({ followerId: viewerId })
+          .select("followingId")
+          .lean();
+
+        filter.authorId = {
+          $in: [viewerId, ...follows.map((item) => item.followingId)],
+        };
+      }
+
+      const posts = await Post.find(filter)
+        .sort({ createdAt: -1 })
+        .limit(limit)
         .lean();
 
-      filter.authorId = {
-        $in: [viewerId, ...follows.map((item) => item.followingId)],
-      };
-    }
+      const postIds = posts.map((post) => post._id.toString());
 
-    const posts = await Post.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+      const likes = viewerId
+        ? await PostLike.find({
+            userId: viewerId,
+            postId: { $in: postIds },
+          })
+            .select("postId")
+            .lean()
+        : [];
 
-    const postIds = posts.map((post) => post._id.toString());
+      const likedIds = new Set(likes.map((like) => like.postId));
 
-    const likes = viewerId
-      ? await PostLike.find({
-          userId: viewerId,
-          postId: { $in: postIds },
-        })
-          .select("postId")
-          .lean()
-      : [];
-
-    const likedIds = new Set(likes.map((like) => like.postId));
-
-    return reply.send(
-      posts.map((post) =>
-        toPostDTO(post, viewerId, likedIds.has(post._id.toString())),
-      ),
-    );
-  });
+      return reply.send(
+        posts.map((post) =>
+          toPostDTO(post, viewerId, likedIds.has(post._id.toString())),
+        ),
+      );
+    },
+  );
 
   // Đăng bài: text, ảnh hoặc chia sẻ sản phẩm (ít nhất một)
   fastify.post(
@@ -351,9 +348,7 @@ export const postRoute = async (fastify: FastifyInstance) => {
       const comment = await PostComment.findById(id);
 
       if (!comment) {
-        return reply
-          .status(404)
-          .send({ message: "Không tìm thấy bình luận!" });
+        return reply.status(404).send({ message: "Không tìm thấy bình luận!" });
       }
 
       const post = await Post.findById(comment.postId);

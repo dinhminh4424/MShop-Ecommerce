@@ -2,8 +2,18 @@
 
 import { useAuth } from "@/components/providers/AuthProvider";
 import { displayNameOf, socialFetch } from "@/lib/social-client";
-import type { DmThreadType, SocialPostType, SocialProfileType } from "@repo/types";
-import { LoaderCircle, MessageCircle, Pencil, UserCheck, UserPlus } from "lucide-react";
+import type {
+  DmThreadType,
+  SocialPostType,
+  SocialProfileType,
+} from "@repo/types";
+import {
+  LoaderCircle,
+  MessageCircle,
+  Pencil,
+  UserCheck,
+  UserPlus,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -195,9 +205,7 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold">{profile.name}</h1>
             {profile.username && (
-              <span className="text-sm text-gray-500">
-                @{profile.username}
-              </span>
+              <span className="text-sm text-gray-500">@{profile.username}</span>
             )}
           </div>
 

@@ -2,10 +2,7 @@
 
 import { useAuth } from "@/components/providers/AuthProvider";
 import { productApi } from "@/lib/api";
-import {
-  displayNameOf,
-  socialFetch,
-} from "@/lib/social-client";
+import { displayNameOf, socialFetch } from "@/lib/social-client";
 import { useSocialSocket } from "@/lib/use-social-socket";
 import type {
   SocialPostType,
@@ -122,10 +119,9 @@ const SocialFeed = () => {
 
     void (async () => {
       try {
-        const res = await fetch(
-          `${productApi}/products/${sharedProductId}`,
-          { cache: "no-store" },
-        );
+        const res = await fetch(`${productApi}/products/${sharedProductId}`, {
+          cache: "no-store",
+        });
 
         if (!res.ok) return;
 

@@ -1,13 +1,7 @@
 "use client";
 
 import type { SocialCommentType, SocialPostType } from "@repo/types";
-import {
-  Heart,
-  LoaderCircle,
-  MessageCircle,
-  Send,
-  Trash2,
-} from "lucide-react";
+import { Heart, LoaderCircle, MessageCircle, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
@@ -299,7 +293,10 @@ const PostCard = ({ post, onPostChanged, onDeleted }: PostCardProps) => {
             </ul>
           )}
 
-          <form onSubmit={handleSendComment} className="flex items-center gap-2">
+          <form
+            onSubmit={handleSendComment}
+            className="flex items-center gap-2"
+          >
             <input
               value={commentText}
               onChange={(event) => setCommentText(event.target.value)}
@@ -327,4 +324,3 @@ const PostCard = ({ post, onPostChanged, onDeleted }: PostCardProps) => {
 };
 
 export default PostCard;
-

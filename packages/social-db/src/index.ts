@@ -4,11 +4,7 @@ export {
   type ProfileSchemaType,
 } from "./profile-model.js";
 
-export {
-  Post,
-  type PostDocument,
-  type PostSchemaType,
-} from "./post-model.js";
+export { Post, type PostDocument, type PostSchemaType } from "./post-model.js";
 
 export {
   PostLike,
