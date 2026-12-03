@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { db as Prisma } from "@repo/product-db";
 import { producer } from "../utils/kafka";
 import { StripeProductType } from "@repo/types";
+import { cacheTtl, hashQuery, invalidateCache, remember } from "../utils/cache";
 
 export const createProduct = async (req: Request, res: Response) => {
   try {
@@ -37,6 +38,8 @@ export const createProduct = async (req: Request, res: Response) => {
     await producer.send("product.created", {
       value: stripeProduct,
     });
+
+    await invalidateCache("products");
 
     res.status(201).json({
       message: "Product created successfully! 🎉",
@@ -125,6 +128,8 @@ export const updateProduct = async (req: Request, res: Response) => {
       });
     }
 
+    await invalidateCache("products");
+
     res.status(200).json({
       message: "Product update successfully! 🎉",
       product: updateProduct,
@@ -147,6 +152,8 @@ export const deleteProduct = async (req: Request, res: Response) => {
   await producer.send("product.deleted", {
     value: Number(id),
   });
+
+  await invalidateCache("products");
 
   res.status(201).json({
     message: "Product delete successfully! 🎉",
@@ -185,6 +192,8 @@ export const updateProductReviewsStatus = async (
       item.id.eq(productId),
     ).update({ reviewsClosed });
 
+    await invalidateCache("products");
+
     res.status(200).json({
       message: reviewsClosed
         ? "Product reviews closed successfully! 🔒"
@@ -202,42 +211,63 @@ export const updateProductReviewsStatus = async (
 export const getProducts = async (req: Request, res: Response) => {
   const { sort, category, search, limit } = req.query;
 
-  let products = Prisma.orm.public.Product;
+  // Query khác nhau → key khác nhau; hash để key ngắn và không chứa ký tự lạ.
+  const cacheKey = `list:${hashQuery({ sort, category, search, limit })}`;
 
-  // Filter category
-  if (category && category !== "all") {
-    products = products.where((product) =>
-      product.categorySlug.eq(category as string),
-    );
+  try {
+    const { value: result, hit } = await remember({
+      scope: "products",
+      name: cacheKey,
+      ttl: cacheTtl.products,
+      load: async () => {
+        let products = Prisma.orm.public.Product;
+
+        // Filter category
+        if (category && category !== "all") {
+          products = products.where((product) =>
+            product.categorySlug.eq(category as string),
+          );
+        }
+
+        // Search
+        if (search) {
+          products = products.where((product) =>
+            product.name.ilike(`%${search}%`),
+          );
+        }
+
+        // Sort
+        if (sort === "asc") {
+          products = products.orderBy((product) => product.price.asc());
+        } else if (sort === "desc") {
+          products = products.orderBy((product) => product.price.desc());
+        } else if (sort === "oldest") {
+          products = products.orderBy((product) => product.createdAt.asc());
+        } else {
+          products = products.orderBy((product) => product.createdAt.desc());
+        }
+
+        // Limit
+        if (limit) {
+          products = products.limit(Number(limit));
+        }
+
+        return products.all();
+      },
+    });
+
+    res.set("X-Cache", hit ? "HIT" : "MISS");
+    res.status(200).json({
+      message: "Get Products successfully! 🎉",
+      products: result,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to get products",
+    });
   }
-
-  // Search
-  if (search) {
-    products = products.where((product) => product.name.ilike(`%${search}%`));
-  }
-
-  // Sort
-  if (sort === "asc") {
-    products = products.orderBy((product) => product.price.asc());
-  } else if (sort === "desc") {
-    products = products.orderBy((product) => product.price.desc());
-  } else if (sort === "oldest") {
-    products = products.orderBy((product) => product.createdAt.asc());
-  } else {
-    products = products.orderBy((product) => product.createdAt.desc());
-  }
-
-  // Limit
-  if (limit) {
-    products = products.limit(Number(limit));
-  }
-
-  const result = await products.all();
-
-  res.status(200).json({
-    message: "Get Products successfully! 🎉",
-    products: result,
-  });
 };
 export const getProduct = async (req: Request, res: Response) => {
   try {
@@ -248,14 +278,21 @@ export const getProduct = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Invalid product id" });
     }
 
-    const product = await Prisma.orm.public.Product.where((product) =>
-      product.id.eq(productId),
-    ).first();
+    const { value: product, hit } = await remember({
+      scope: "products",
+      name: `item:${productId}`,
+      ttl: cacheTtl.product,
+      load: () =>
+        Prisma.orm.public.Product.where((item) =>
+          item.id.eq(productId),
+        ).first(),
+    });
 
     if (!product) {
       return res.status(404).json({ message: "Product not found" });
     }
 
+    res.set("X-Cache", hit ? "HIT" : "MISS");
     res.status(200).json({
       message: "Get Product successfully! 🎉",
       product: product,

@@ -1,10 +1,15 @@
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
-import { attachAuth, shouldBeUser } from "./middleware/authMiddleware.js";
+import {
+  attachAuth,
+  shouldBeAdmin,
+  shouldBeUser,
+} from "./middleware/authMiddleware.js";
 import categoryRouter from "./routes/category.route";
 import productRouter from "./routes/product.route";
 import reviewRouter from "./routes/review.route";
 import { producer } from "./utils/kafka.js";
+import { cachePing, getCacheStats } from "./utils/cache.js";
 
 const app = express();
 
@@ -25,12 +30,14 @@ app.use(
   }),
 );
 
-app.get("/health", (req: Request, res: Response) => {
+app.get("/health", async (req: Request, res: Response) => {
   //  res.json("Product endpoint works!");
   return res.status(200).json({
     status: "ok",
     uptime: process.uptime(),
     timestamp: Date.now(),
+    // Redis chết không làm healthcheck fail — API vẫn phục vụ từ Postgres
+    cache: await cachePing(),
   });
 });
 
@@ -38,6 +45,14 @@ app.get("/test", shouldBeUser, (req, res) => {
   res.json({
     message: "PRODUCT SERVICE AUTHENTICATED 👌!",
     userId: req.userId,
+  });
+});
+
+// Thống kê cache (hit/miss, TTL, Redis) — chỉ admin xem được
+app.get("/cache/stats", shouldBeAdmin, async (req: Request, res: Response) => {
+  return res.status(200).json({
+    message: "Cache stats",
+    ...(await getCacheStats()),
   });
 });
 
