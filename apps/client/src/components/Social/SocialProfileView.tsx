@@ -21,6 +21,7 @@ import { toast } from "react-toastify";
 
 import Avatar from "./Avatar";
 import Composer from "./Composer";
+import FollowListModal, { type FollowListMode } from "./FollowListModal";
 import PostCard from "./PostCard";
 
 const SocialProfileView = ({ userId }: { userId: string }) => {
@@ -35,6 +36,9 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   const [isEditingBio, setIsEditingBio] = useState(false);
   const [isSavingBio, setIsSavingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState("");
+  const [followListMode, setFollowListMode] = useState<FollowListMode | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const isMe = user?.id === userId;
@@ -98,6 +102,19 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   useEffect(() => {
     setIsEditingBio(false);
   }, [userId]);
+
+  // Chỉ làm mới hồ sơ (không tải lại bài viết) sau khi follow/unfollow
+  const refreshProfile = useCallback(async () => {
+    try {
+      const res = await socialFetch(`/profiles/${userId}`);
+
+      setProfile((await res.json()) as SocialProfileType);
+    } catch {
+      // Bỏ qua: số đếm sẽ đúng ở lần tải hồ sơ kế tiếp
+    }
+  }, [userId]);
+
+  const closeFollowList = useCallback(() => setFollowListMode(null), []);
 
   const toggleFollow = async () => {
     if (!isLoaded || !profile || isFollowingBusy) return;
@@ -247,16 +264,24 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
               <strong className="text-gray-900">{profile.postCount}</strong> bài
               viết
             </span>
-            <span>
+            <button
+              type="button"
+              onClick={() => setFollowListMode("followers")}
+              className="hover:text-gray-900 hover:underline"
+            >
               <strong className="text-gray-900">{profile.followerCount}</strong>{" "}
               người theo dõi
-            </span>
-            <span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFollowListMode("following")}
+              className="hover:text-gray-900 hover:underline"
+            >
               <strong className="text-gray-900">
                 {profile.followingCount}
               </strong>{" "}
               đang theo dõi
-            </span>
+            </button>
           </div>
 
           {isEditingBio ? (
@@ -362,6 +387,15 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
             />
           ))}
         </div>
+      )}
+
+      {followListMode && (
+        <FollowListModal
+          userId={profile.userId}
+          mode={followListMode}
+          onClose={closeFollowList}
+          onFollowChanged={refreshProfile}
+        />
       )}
     </div>
   );
