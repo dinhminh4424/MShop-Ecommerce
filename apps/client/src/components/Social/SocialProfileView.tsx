@@ -24,6 +24,9 @@ import Composer from "./Composer";
 import FollowListModal, { type FollowListMode } from "./FollowListModal";
 import PostCard from "./PostCard";
 
+/** Số bài viết mỗi lần tải trong hồ sơ */
+const POSTS_PAGE_SIZE = 10;
+
 const SocialProfileView = ({ userId }: { userId: string }) => {
   const { isLoaded, isSignedIn, user } = useAuth();
   const router = useRouter();
@@ -31,6 +34,8 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   const [profile, setProfile] = useState<SocialProfileType | null>(null);
   const [posts, setPosts] = useState<SocialPostType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMorePosts, setHasMorePosts] = useState(false);
   const [isFollowingBusy, setIsFollowingBusy] = useState(false);
   const [isOpeningThread, setIsOpeningThread] = useState(false);
   const [isEditingBio, setIsEditingBio] = useState(false);
@@ -66,16 +71,22 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
     try {
       const [profileRes, postsRes] = await Promise.all([
         socialFetch(`/profiles/${userId}`, { signal }),
-        socialFetch(`/posts?authorId=${encodeURIComponent(userId)}&limit=30`, {
-          signal,
-        }),
+        // Lấy dư một bài để biết còn trang kế tiếp hay không
+        socialFetch(
+          `/posts?authorId=${encodeURIComponent(userId)}&limit=${POSTS_PAGE_SIZE + 1}`,
+          { signal },
+        ),
       ]);
 
       const data = (await profileRes.json()) as SocialProfileType;
+      const postData = (await postsRes.json()) as SocialPostType[];
+
+      if (signal?.aborted) return;
 
       setProfile(data);
       setBioDraft(data.bio);
-      setPosts((await postsRes.json()) as SocialPostType[]);
+      setPosts(postData.slice(0, POSTS_PAGE_SIZE));
+      setHasMorePosts(postData.length > POSTS_PAGE_SIZE);
     } catch (loadError) {
       // Request bị huỷ do đổi hồ sơ: bỏ qua, không hiển thị lỗi
       if (signal?.aborted) return;
@@ -202,6 +213,37 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
       );
     } finally {
       setIsSavingBio(false);
+    }
+  };
+
+  const loadMorePosts = async () => {
+    const lastPost = posts[posts.length - 1];
+
+    if (!lastPost || isLoadingMore || !hasMorePosts) return;
+
+    setIsLoadingMore(true);
+
+    try {
+      const res = await socialFetch(
+        `/posts?authorId=${encodeURIComponent(userId)}&limit=${POSTS_PAGE_SIZE + 1}&before=${encodeURIComponent(lastPost.createdAt)}`,
+      );
+      const data = (await res.json()) as SocialPostType[];
+      const nextPage = data.slice(0, POSTS_PAGE_SIZE);
+
+      setPosts((prev) => {
+        const seen = new Set(prev.map((item) => item._id));
+
+        return [...prev, ...nextPage.filter((item) => !seen.has(item._id))];
+      });
+      setHasMorePosts(data.length > POSTS_PAGE_SIZE);
+    } catch (loadMoreError) {
+      toast.error(
+        loadMoreError instanceof Error
+          ? loadMoreError.message
+          : "Không thể tải thêm bài viết!",
+      );
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
@@ -386,6 +428,22 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
               onDeleted={handlePostDeleted}
             />
           ))}
+
+          {hasMorePosts && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={loadMorePosts}
+                disabled={isLoadingMore}
+                className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                {isLoadingMore && (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                )}
+                {isLoadingMore ? "Đang tải..." : "Tải thêm bài viết"}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

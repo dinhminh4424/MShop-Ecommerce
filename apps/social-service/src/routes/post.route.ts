@@ -16,6 +16,8 @@ type FeedQuery = {
   scope?: string;
   authorId?: string;
   limit?: string;
+  /** Lấy các bài cũ hơn thời điểm này (phân trang theo createdAt) */
+  before?: string;
 };
 
 type IdParams = { id: string };
@@ -78,6 +80,12 @@ export const postRoute = async (fastify: FastifyInstance) => {
         filter.authorId = {
           $in: [viewerId, ...follows.map((item) => item.followingId)],
         };
+      }
+
+      const before = query.before ? new Date(query.before) : null;
+
+      if (before && !Number.isNaN(before.getTime())) {
+        filter.createdAt = { $lt: before };
       }
 
       const posts = await Post.find(filter)
