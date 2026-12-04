@@ -24,6 +24,13 @@ export type SocialProfileInput = {
   bio?: string;
 };
 
+/** Response phân trang của danh sách người theo dõi / đang theo dõi */
+export type SocialFollowListType = {
+  items: SocialProfileType[];
+  /** Truyền lại qua query `cursor` để lấy trang kế tiếp, null khi hết */
+  nextCursor: string | null;
+};
+
 /**
  * ---------- Bài viết ----------
  */

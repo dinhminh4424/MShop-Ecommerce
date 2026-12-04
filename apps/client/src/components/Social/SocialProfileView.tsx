@@ -21,7 +21,11 @@ import { toast } from "react-toastify";
 
 import Avatar from "./Avatar";
 import Composer from "./Composer";
+import FollowListModal, { type FollowListMode } from "./FollowListModal";
 import PostCard from "./PostCard";
+
+/** Số bài viết mỗi lần tải trong hồ sơ */
+const POSTS_PAGE_SIZE = 10;
 
 const SocialProfileView = ({ userId }: { userId: string }) => {
   const { isLoaded, isSignedIn, user } = useAuth();
@@ -30,9 +34,16 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   const [profile, setProfile] = useState<SocialProfileType | null>(null);
   const [posts, setPosts] = useState<SocialPostType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMorePosts, setHasMorePosts] = useState(false);
   const [isFollowingBusy, setIsFollowingBusy] = useState(false);
+  const [isOpeningThread, setIsOpeningThread] = useState(false);
   const [isEditingBio, setIsEditingBio] = useState(false);
+  const [isSavingBio, setIsSavingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState("");
+  const [followListMode, setFollowListMode] = useState<FollowListMode | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const isMe = user?.id === userId;
@@ -48,43 +59,76 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
         username: user.username,
         image: user.imageUrl ?? "",
       }),
-    }).catch((syncError) => {
-      console.log("SYNC PROFILE ERROR:", syncError);
+    }).catch(() => {
+      // Đồng bộ nền thất bại không chặn việc xem hồ sơ
     });
   }, [isSignedIn, user, isMe]);
 
-  const loadProfile = useCallback(async () => {
+  const loadProfile = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
     setError(null);
 
     try {
       const [profileRes, postsRes] = await Promise.all([
-        socialFetch(`/profiles/${userId}`),
-        socialFetch(`/posts?authorId=${encodeURIComponent(userId)}&limit=30`),
+        socialFetch(`/profiles/${userId}`, { signal }),
+        // Lấy dư một bài để biết còn trang kế tiếp hay không
+        socialFetch(
+          `/posts?authorId=${encodeURIComponent(userId)}&limit=${POSTS_PAGE_SIZE + 1}`,
+          { signal },
+        ),
       ]);
 
       const data = (await profileRes.json()) as SocialProfileType;
+      const postData = (await postsRes.json()) as SocialPostType[];
+
+      if (signal?.aborted) return;
 
       setProfile(data);
       setBioDraft(data.bio);
-      setPosts((await postsRes.json()) as SocialPostType[]);
+      setPosts(postData.slice(0, POSTS_PAGE_SIZE));
+      setHasMorePosts(postData.length > POSTS_PAGE_SIZE);
     } catch (loadError) {
+      // Request bị huỷ do đổi hồ sơ: bỏ qua, không hiển thị lỗi
+      if (signal?.aborted) return;
+
       setError(
         loadError instanceof Error
           ? loadError.message
           : "Không thể tải hồ sơ này!",
       );
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    void loadProfile();
+    const controller = new AbortController();
+
+    void loadProfile(controller.signal);
+
+    return () => controller.abort();
   }, [loadProfile]);
 
+  // Đổi hồ sơ thì luôn thoát chế độ sửa để không lưu nhầm nội dung cũ
+  useEffect(() => {
+    setIsEditingBio(false);
+  }, [userId]);
+
+  // Chỉ làm mới hồ sơ (không tải lại bài viết) sau khi follow/unfollow
+  const refreshProfile = useCallback(async () => {
+    try {
+      const res = await socialFetch(`/profiles/${userId}`);
+
+      setProfile((await res.json()) as SocialProfileType);
+    } catch {
+      // Bỏ qua: số đếm sẽ đúng ở lần tải hồ sơ kế tiếp
+    }
+  }, [userId]);
+
+  const closeFollowList = useCallback(() => setFollowListMode(null), []);
+
   const toggleFollow = async () => {
-    if (!profile || isFollowingBusy) return;
+    if (!isLoaded || !profile || isFollowingBusy) return;
 
     if (!isSignedIn) {
       router.push("/sign-in");
@@ -111,12 +155,14 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   };
 
   const openConversation = async () => {
-    if (!profile) return;
+    if (!isLoaded || !profile || isOpeningThread) return;
 
     if (!isSignedIn) {
       router.push("/sign-in");
       return;
     }
+
+    setIsOpeningThread(true);
 
     try {
       const res = await socialFetch("/dm/threads", {
@@ -133,10 +179,23 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
           ? messageError.message
           : "Không thể mở hội thoại!",
       );
+    } finally {
+      setIsOpeningThread(false);
     }
   };
 
   const saveBio = async () => {
+    if (!profile || isSavingBio) return;
+
+    const nextBio = bioDraft.trim();
+
+    if (nextBio === profile.bio) {
+      setIsEditingBio(false);
+      return;
+    }
+
+    setIsSavingBio(true);
+
     try {
       const res = await socialFetch("/profiles/me", {
         method: "PUT",
@@ -152,6 +211,39 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
           ? bioError.message
           : "Không thể cập nhật giới thiệu!",
       );
+    } finally {
+      setIsSavingBio(false);
+    }
+  };
+
+  const loadMorePosts = async () => {
+    const lastPost = posts[posts.length - 1];
+
+    if (!lastPost || isLoadingMore || !hasMorePosts) return;
+
+    setIsLoadingMore(true);
+
+    try {
+      const res = await socialFetch(
+        `/posts?authorId=${encodeURIComponent(userId)}&limit=${POSTS_PAGE_SIZE + 1}&before=${encodeURIComponent(lastPost.createdAt)}`,
+      );
+      const data = (await res.json()) as SocialPostType[];
+      const nextPage = data.slice(0, POSTS_PAGE_SIZE);
+
+      setPosts((prev) => {
+        const seen = new Set(prev.map((item) => item._id));
+
+        return [...prev, ...nextPage.filter((item) => !seen.has(item._id))];
+      });
+      setHasMorePosts(data.length > POSTS_PAGE_SIZE);
+    } catch (loadMoreError) {
+      toast.error(
+        loadMoreError instanceof Error
+          ? loadMoreError.message
+          : "Không thể tải thêm bài viết!",
+      );
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
@@ -214,16 +306,24 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
               <strong className="text-gray-900">{profile.postCount}</strong> bài
               viết
             </span>
-            <span>
+            <button
+              type="button"
+              onClick={() => setFollowListMode("followers")}
+              className="hover:text-gray-900 hover:underline"
+            >
               <strong className="text-gray-900">{profile.followerCount}</strong>{" "}
               người theo dõi
-            </span>
-            <span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFollowListMode("following")}
+              className="hover:text-gray-900 hover:underline"
+            >
               <strong className="text-gray-900">
                 {profile.followingCount}
               </strong>{" "}
               đang theo dõi
-            </span>
+            </button>
           </div>
 
           {isEditingBio ? (
@@ -240,14 +340,16 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
                 <button
                   type="button"
                   onClick={saveBio}
-                  className="rounded-md bg-gray-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-900"
+                  disabled={isSavingBio}
+                  className="rounded-md bg-gray-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-900 disabled:opacity-50"
                 >
-                  Lưu
+                  {isSavingBio ? "Đang lưu..." : "Lưu"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingBio(false)}
-                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                  disabled={isSavingBio}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
                   Huỷ
                 </button>
@@ -274,7 +376,7 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
                 <button
                   type="button"
                   onClick={toggleFollow}
-                  disabled={isFollowingBusy}
+                  disabled={isFollowingBusy || !isLoaded}
                   className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
                     profile.isFollowing
                       ? "border border-gray-300 text-gray-700 hover:bg-gray-50"
@@ -291,7 +393,8 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
                 <button
                   type="button"
                   onClick={openConversation}
-                  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                  disabled={isOpeningThread || !isLoaded}
+                  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   Nhắn tin
@@ -325,7 +428,32 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
               onDeleted={handlePostDeleted}
             />
           ))}
+
+          {hasMorePosts && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={loadMorePosts}
+                disabled={isLoadingMore}
+                className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                {isLoadingMore && (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                )}
+                {isLoadingMore ? "Đang tải..." : "Tải thêm bài viết"}
+              </button>
+            </div>
+          )}
         </div>
+      )}
+
+      {followListMode && (
+        <FollowListModal
+          userId={profile.userId}
+          mode={followListMode}
+          onClose={closeFollowList}
+          onFollowChanged={refreshProfile}
+        />
       )}
     </div>
   );
