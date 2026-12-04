@@ -1,8 +1,10 @@
 "use client";
 
+import { useAuth } from "@/components/providers/AuthProvider";
 import type { SocialCommentType, SocialPostType } from "@repo/types";
 import { Heart, LoaderCircle, MessageCircle, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import Avatar from "./Avatar";
@@ -19,6 +21,8 @@ type PostCardProps = {
 };
 
 const PostCard = ({ post, onPostChanged, onDeleted }: PostCardProps) => {
+  const { isLoaded, isSignedIn } = useAuth();
+  const router = useRouter();
   const [isLiking, setIsLiking] = useState(false);
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
   const [comments, setComments] = useState<SocialCommentType[]>([]);
@@ -27,8 +31,20 @@ const PostCard = ({ post, onPostChanged, onDeleted }: PostCardProps) => {
   const [isSendingComment, setIsSendingComment] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Chặn thao tác khi auth chưa sẵn sàng, chuyển hướng khi chưa đăng nhập. */
+  const ensureSignedIn = () => {
+    if (!isLoaded) return false;
+
+    if (!isSignedIn) {
+      router.push("/sign-in");
+      return false;
+    }
+
+    return true;
+  };
+
   const toggleLike = async () => {
-    if (isLiking) return;
+    if (isLiking || !ensureSignedIn()) return;
 
     setIsLiking(true);
     setError(null);
@@ -85,6 +101,8 @@ const PostCard = ({ post, onPostChanged, onDeleted }: PostCardProps) => {
 
   const handleSendComment = async (event: FormEvent) => {
     event.preventDefault();
+
+    if (!ensureSignedIn()) return;
 
     const content = commentText.trim();
 
@@ -220,7 +238,7 @@ const PostCard = ({ post, onPostChanged, onDeleted }: PostCardProps) => {
         <button
           type="button"
           onClick={toggleLike}
-          disabled={isLiking}
+          disabled={isLiking || !isLoaded}
           className={`flex items-center gap-1.5 hover:text-red-600 ${
             post.likedByMe ? "text-red-600" : ""
           }`}

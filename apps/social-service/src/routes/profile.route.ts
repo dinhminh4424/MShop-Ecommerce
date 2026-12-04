@@ -1,14 +1,115 @@
 import { Follow, Profile } from "@repo/social-db";
-import type { SocialProfileInput } from "@repo/types";
-import type { FastifyInstance } from "fastify";
+import type { SocialFollowListType, SocialProfileInput } from "@repo/types";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { optionalUser, requireUser } from "../utils/auth.js";
 import { emitNotification } from "../utils/broadcast.js";
 import { toProfileDTO } from "../utils/dto.js";
 import { ensureProfile } from "../utils/profile.js";
 
 const MAX_SUGGESTIONS = 5;
+const DEFAULT_FOLLOW_LIMIT = 20;
+const MAX_FOLLOW_LIMIT = 50;
 
 type UserParams = { userId: string };
+type FollowListQuery = { limit?: string; cursor?: string };
+
+/** Dòng Follow rút gọn sau khi lean() (timestamps không có trong schema type). */
+type FollowRow = {
+  followerId: string;
+  followingId: string;
+  createdAt?: Date;
+};
+
+const parseCursor = (value?: string) => {
+  if (!value) return null;
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+/**
+ * Danh sách người theo dõi (`followers`) hoặc đang theo dõi (`following`)
+ * của một hồ sơ, phân trang theo thời điểm follow giảm dần.
+ */
+const sendFollowList = async (
+  request: FastifyRequest,
+  reply: FastifyReply,
+  direction: "followers" | "following",
+) => {
+  const { userId } = request.params as UserParams;
+  const query = request.query as FollowListQuery;
+  const viewerId = request.userId ?? null;
+
+  if (!(await Profile.exists({ userId }))) {
+    return reply
+      .status(404)
+      .send({ message: "Người dùng này chưa tham gia cộng đồng!" });
+  }
+
+  const limit = Math.min(
+    Math.max(Number(query.limit) || DEFAULT_FOLLOW_LIMIT, 1),
+    MAX_FOLLOW_LIMIT,
+  );
+
+  const cursor = parseCursor(query.cursor);
+  const filter: Record<string, unknown> =
+    direction === "followers" ? { followingId: userId } : { followerId: userId };
+
+  if (cursor) {
+    filter.createdAt = { $lt: cursor };
+  }
+
+  // Lấy dư một bản ghi để biết còn trang kế tiếp hay không
+  const rows = (await Follow.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(limit + 1)
+    .select("followerId followingId createdAt")
+    .lean()) as unknown as FollowRow[];
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+
+  const counterpartIds = page.map((row) =>
+    direction === "followers" ? row.followerId : row.followingId,
+  );
+
+  const profiles = await Profile.find({ userId: { $in: counterpartIds } })
+    .select("userId name username image bio followerCount followingCount postCount")
+    .lean();
+
+  const profileByUserId = new Map(
+    profiles.map((profile) => [profile.userId, profile]),
+  );
+
+  const followedIds = new Set<string>();
+
+  if (viewerId && counterpartIds.length > 0) {
+    const viewerFollows = await Follow.find({
+      followerId: viewerId,
+      followingId: { $in: counterpartIds },
+    })
+      .select("followingId")
+      .lean();
+
+    viewerFollows.forEach((item) => followedIds.add(item.followingId));
+  }
+
+  const items = counterpartIds
+    .map((counterpartId) => profileByUserId.get(counterpartId))
+    .filter((profile) => profile !== undefined)
+    .map((profile) =>
+      toProfileDTO(profile, viewerId, followedIds.has(profile.userId)),
+    );
+
+  const lastRow = page[page.length - 1];
+  const nextCursor =
+    hasMore && lastRow?.createdAt ? lastRow.createdAt.toISOString() : null;
+
+  const payload: SocialFollowListType = { items, nextCursor };
+
+  return reply.send(payload);
+};
 
 export const profileRoute = async (fastify: FastifyInstance) => {
   fastify.get("/health", async (_request, reply) => {
@@ -112,6 +213,20 @@ export const profileRoute = async (fastify: FastifyInstance) => {
 
       return reply.send(toProfileDTO(profile, viewerId, isFollowing));
     },
+  );
+
+  // Người đang theo dõi hồ sơ này
+  fastify.get(
+    "/profiles/:userId/followers",
+    { preHandler: optionalUser },
+    async (request, reply) => sendFollowList(request, reply, "followers"),
+  );
+
+  // Những người hồ sơ này đang theo dõi
+  fastify.get(
+    "/profiles/:userId/following",
+    { preHandler: optionalUser },
+    async (request, reply) => sendFollowList(request, reply, "following"),
   );
 
   // Theo dõi một người
