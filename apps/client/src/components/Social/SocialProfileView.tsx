@@ -31,7 +31,9 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   const [posts, setPosts] = useState<SocialPostType[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFollowingBusy, setIsFollowingBusy] = useState(false);
+  const [isOpeningThread, setIsOpeningThread] = useState(false);
   const [isEditingBio, setIsEditingBio] = useState(false);
+  const [isSavingBio, setIsSavingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -48,19 +50,21 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
         username: user.username,
         image: user.imageUrl ?? "",
       }),
-    }).catch((syncError) => {
-      console.log("SYNC PROFILE ERROR:", syncError);
+    }).catch(() => {
+      // Đồng bộ nền thất bại không chặn việc xem hồ sơ
     });
   }, [isSignedIn, user, isMe]);
 
-  const loadProfile = useCallback(async () => {
+  const loadProfile = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
     setError(null);
 
     try {
       const [profileRes, postsRes] = await Promise.all([
-        socialFetch(`/profiles/${userId}`),
-        socialFetch(`/posts?authorId=${encodeURIComponent(userId)}&limit=30`),
+        socialFetch(`/profiles/${userId}`, { signal }),
+        socialFetch(`/posts?authorId=${encodeURIComponent(userId)}&limit=30`, {
+          signal,
+        }),
       ]);
 
       const data = (await profileRes.json()) as SocialProfileType;
@@ -69,22 +73,34 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
       setBioDraft(data.bio);
       setPosts((await postsRes.json()) as SocialPostType[]);
     } catch (loadError) {
+      // Request bị huỷ do đổi hồ sơ: bỏ qua, không hiển thị lỗi
+      if (signal?.aborted) return;
+
       setError(
         loadError instanceof Error
           ? loadError.message
           : "Không thể tải hồ sơ này!",
       );
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    void loadProfile();
+    const controller = new AbortController();
+
+    void loadProfile(controller.signal);
+
+    return () => controller.abort();
   }, [loadProfile]);
 
+  // Đổi hồ sơ thì luôn thoát chế độ sửa để không lưu nhầm nội dung cũ
+  useEffect(() => {
+    setIsEditingBio(false);
+  }, [userId]);
+
   const toggleFollow = async () => {
-    if (!profile || isFollowingBusy) return;
+    if (!isLoaded || !profile || isFollowingBusy) return;
 
     if (!isSignedIn) {
       router.push("/sign-in");
@@ -111,12 +127,14 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
   };
 
   const openConversation = async () => {
-    if (!profile) return;
+    if (!isLoaded || !profile || isOpeningThread) return;
 
     if (!isSignedIn) {
       router.push("/sign-in");
       return;
     }
+
+    setIsOpeningThread(true);
 
     try {
       const res = await socialFetch("/dm/threads", {
@@ -133,10 +151,23 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
           ? messageError.message
           : "Không thể mở hội thoại!",
       );
+    } finally {
+      setIsOpeningThread(false);
     }
   };
 
   const saveBio = async () => {
+    if (!profile || isSavingBio) return;
+
+    const nextBio = bioDraft.trim();
+
+    if (nextBio === profile.bio) {
+      setIsEditingBio(false);
+      return;
+    }
+
+    setIsSavingBio(true);
+
     try {
       const res = await socialFetch("/profiles/me", {
         method: "PUT",
@@ -152,6 +183,8 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
           ? bioError.message
           : "Không thể cập nhật giới thiệu!",
       );
+    } finally {
+      setIsSavingBio(false);
     }
   };
 
@@ -240,14 +273,16 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
                 <button
                   type="button"
                   onClick={saveBio}
-                  className="rounded-md bg-gray-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-900"
+                  disabled={isSavingBio}
+                  className="rounded-md bg-gray-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-900 disabled:opacity-50"
                 >
-                  Lưu
+                  {isSavingBio ? "Đang lưu..." : "Lưu"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsEditingBio(false)}
-                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                  disabled={isSavingBio}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
                   Huỷ
                 </button>
@@ -274,7 +309,7 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
                 <button
                   type="button"
                   onClick={toggleFollow}
-                  disabled={isFollowingBusy}
+                  disabled={isFollowingBusy || !isLoaded}
                   className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
                     profile.isFollowing
                       ? "border border-gray-300 text-gray-700 hover:bg-gray-50"
@@ -291,7 +326,8 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
                 <button
                   type="button"
                   onClick={openConversation}
-                  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                  disabled={isOpeningThread || !isLoaded}
+                  className="flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   Nhắn tin
