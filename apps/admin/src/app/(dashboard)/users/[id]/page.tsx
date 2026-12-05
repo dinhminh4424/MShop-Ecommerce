@@ -18,6 +18,7 @@ import { Ban, BadgeCheck, Shield, UserRound } from "lucide-react";
 import { Sheet, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import EditUser from "@/components/EditUser";
+import UserBanToggle from "@/components/UserBanToggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import AppLineChart from "@/components/AppLineChart";
 import { getSession } from "@/lib/session";
@@ -165,7 +166,10 @@ const SingleUserPage = async ({
           <div className="bg-primary-foreground p-4 rounded-lg space-y-2">
             <div className="flex items-center gap-3">
               <Avatar className="size-14">
-                <AvatarImage src={data.imageUrl || undefined} alt={displayName} />
+                <AvatarImage
+                  src={data.imageUrl || undefined}
+                  alt={displayName}
+                />
                 <AvatarFallback>{initials}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">
@@ -181,14 +185,17 @@ const SingleUserPage = async ({
           </div>
           {/* INFORMATION CONTAINER */}
           <div className="bg-primary-foreground p-4 rounded-lg">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h1 className="text-xl font-semibold">User Information</h1>
-              <Sheet>
-                <SheetTrigger asChild>
-                  <Button>Edit User</Button>
-                </SheetTrigger>
-                <EditUser user={data} />
-              </Sheet>
+              <div className="flex items-center gap-2">
+                <UserBanToggle user={data} />
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button>Edit User</Button>
+                  </SheetTrigger>
+                  <EditUser user={data} />
+                </Sheet>
+              </div>
             </div>
             <div className="space-y-4 mt-4">
               <div className="flex flex-col gap-2 mb-8">
