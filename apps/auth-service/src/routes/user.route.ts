@@ -107,6 +107,11 @@ router.patch("/:id", async (req, res, next) => {
       });
     }
 
+    // Admin không thể tự ban chính mình — tránh tự khoá tài khoản đang dùng
+    if (parsed.data.banned === true && id === req.userId) {
+      return res.status(400).json({ message: "You cannot ban yourself!" });
+    }
+
     const existing = await findUserById(id);
 
     if (!existing) {
