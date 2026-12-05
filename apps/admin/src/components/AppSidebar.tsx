@@ -1,11 +1,15 @@
+"use client";
+
+import { getDisplayName, getUserInitials } from "@/lib/user";
 import {
   Home,
   Inbox,
   Calendar,
   Search,
   Settings,
-  User2,
   ChevronUp,
+  Loader2,
+  LogOut,
   Plus,
   Shirt,
   Tags,
@@ -29,13 +33,20 @@ import {
 } from "./ui/sidebar";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useAuth } from "./providers/AuthProvider";
+import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Sheet, SheetTrigger } from "./ui/sheet";
+import LinkPending from "./LinkPending";
 import AddOrder from "./AddOrder";
 import AddUser from "./AddUser";
 import AddCategory from "./AddCategory";
@@ -71,6 +82,24 @@ const items = [
 ];
 
 const AppSidebar = () => {
+  const { user, signOut } = useAuth();
+  const router = useRouter();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+
+    setIsSigningOut(true);
+
+    try {
+      await signOut();
+      router.push("/sign-in");
+      router.refresh();
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="py-4">
@@ -79,7 +108,7 @@ const AppSidebar = () => {
             <SidebarMenuButton asChild>
               <Link href="/">
                 <Image src="/logo.svg" alt="logo" width={20} height={20} />
-                <span>Lama Dev</span>
+                <span>Admin Manager</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -97,6 +126,7 @@ const AppSidebar = () => {
                     <Link href={item.url}>
                       <item.icon />
                       <span>{item.title}</span>
+                      <LinkPending className="ml-auto" />
                     </Link>
                   </SidebarMenuButton>
                   {item.title === "Inbox" && <InboxBadge />}
@@ -120,6 +150,7 @@ const AppSidebar = () => {
                   <Link href="/products">
                     <Shirt />
                     See All Products
+                    <LinkPending className="ml-auto" />
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -130,6 +161,7 @@ const AppSidebar = () => {
                   <Link href="/categories">
                     <Tags />
                     See All Categories
+                    <LinkPending className="ml-auto" />
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -140,6 +172,7 @@ const AppSidebar = () => {
                   <Link href="/reviews">
                     <Star />
                     See All Reviews
+                    <LinkPending className="ml-auto" />
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -195,6 +228,7 @@ const AppSidebar = () => {
                   <Link href="/users">
                     <User />
                     See All Users
+                    <LinkPending className="ml-auto" />
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -233,6 +267,7 @@ const AppSidebar = () => {
                   <Link href="/orders">
                     <ShoppingBasket />
                     See All Transaction
+                    <LinkPending className="ml-auto" />
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -263,13 +298,57 @@ const AppSidebar = () => {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton>
-                  <User2 /> John Doe <ChevronUp className="ml-auto" />
+                  <Avatar className="size-6">
+                    {user?.imageUrl ? (
+                      <AvatarImage
+                        src={user.imageUrl}
+                        alt={getDisplayName(user)}
+                      />
+                    ) : null}
+                    <AvatarFallback className="text-[10px] font-medium">
+                      {user ? getUserInitials(user) : "AD"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="truncate">
+                    {user ? getDisplayName(user) : "Admin"}
+                  </span>
+                  <ChevronUp className="ml-auto" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem>Account</DropdownMenuItem>
-                <DropdownMenuItem>Setting</DropdownMenuItem>
-                <DropdownMenuItem>Sign out</DropdownMenuItem>
+              <DropdownMenuContent align="end" side="top" className="w-56">
+                <DropdownMenuLabel className="flex flex-col gap-0.5">
+                  <span className="truncate text-sm font-medium">
+                    {user ? getDisplayName(user) : "Admin account"}
+                  </span>
+                  {user ? (
+                    <span className="truncate text-xs font-normal text-muted-foreground">
+                      {user.email}
+                    </span>
+                  ) : null}
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href={user ? `/users/${user.id}` : "/users"}>
+                    <User className="h-[1.2rem] w-[1.2rem] mr-2" />
+                    Account
+                    <LinkPending className="ml-auto" />
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={isSigningOut}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void handleSignOut();
+                  }}
+                >
+                  {isSigningOut ? (
+                    <Loader2 className="h-[1.2rem] w-[1.2rem] mr-2 animate-spin" />
+                  ) : (
+                    <LogOut className="h-[1.2rem] w-[1.2rem] mr-2" />
+                  )}
+                  {isSigningOut ? "Signing out..." : "Sign out"}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>

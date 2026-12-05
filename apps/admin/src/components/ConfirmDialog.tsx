@@ -18,6 +18,8 @@ type ConfirmDialogProps = {
   description?: string;
   confirmLabel?: string;
   pendingLabel?: string;
+  /** Kiểu nút xác nhận — hành động không phá huỷ (vd: unban) dùng "default". */
+  confirmVariant?: "default" | "destructive";
   isPending?: boolean;
   onConfirm: () => void;
 };
@@ -29,6 +31,7 @@ const ConfirmDialog = ({
   description,
   confirmLabel = "Confirm",
   pendingLabel = "Processing...",
+  confirmVariant = "destructive",
   isPending = false,
   onConfirm,
 }: ConfirmDialogProps) => {
@@ -56,7 +59,7 @@ const ConfirmDialog = ({
             Cancel
           </Button>
           <Button
-            variant="destructive"
+            variant={confirmVariant}
             disabled={isPending}
             onClick={onConfirm}
           >
