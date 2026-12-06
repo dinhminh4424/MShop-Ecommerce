@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import { shouldBeUser } from "./middleware/authMiddleware.js";
 import { connectOrderDB } from "@repo/order-db";
 import { orderRoute } from "./routers/order.js";
+import { voucherRoute } from "./routers/voucher.js";
 import { consumer, producer } from "./utils/kafka.js";
 import { runKafkaSubscriptions } from "./utils/subscriptions.js";
 
@@ -25,6 +26,7 @@ fastify.get("/test", { preHandler: shouldBeUser }, async (request, reply) => {
 });
 
 fastify.register(orderRoute);
+fastify.register(voucherRoute);
 
 const start = async () => {
   try {

@@ -75,6 +75,10 @@ export const publishOrderForSession = async (
       status: session.payment_status === "paid" ? "success" : "failed",
       products,
       shippingAddress: buildShippingAddress(session),
+      // Voucher (nếu có): mã đã gắn vào metadata lúc tạo phiên, số tiền giảm
+      // do Stripe tính sẵn trong total_details (cent).
+      voucherCode: session.metadata?.voucherCode || undefined,
+      discountAmount: session.total_details?.amount_discount ?? 0,
     },
   });
 

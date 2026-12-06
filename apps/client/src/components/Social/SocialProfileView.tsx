@@ -64,42 +64,45 @@ const SocialProfileView = ({ userId }: { userId: string }) => {
     });
   }, [isSignedIn, user, isMe]);
 
-  const loadProfile = useCallback(async (signal?: AbortSignal) => {
-    setIsLoading(true);
-    setError(null);
+  const loadProfile = useCallback(
+    async (signal?: AbortSignal) => {
+      setIsLoading(true);
+      setError(null);
 
-    try {
-      const [profileRes, postsRes] = await Promise.all([
-        socialFetch(`/profiles/${userId}`, { signal }),
-        // Lấy dư một bài để biết còn trang kế tiếp hay không
-        socialFetch(
-          `/posts?authorId=${encodeURIComponent(userId)}&limit=${POSTS_PAGE_SIZE + 1}`,
-          { signal },
-        ),
-      ]);
+      try {
+        const [profileRes, postsRes] = await Promise.all([
+          socialFetch(`/profiles/${userId}`, { signal }),
+          // Lấy dư một bài để biết còn trang kế tiếp hay không
+          socialFetch(
+            `/posts?authorId=${encodeURIComponent(userId)}&limit=${POSTS_PAGE_SIZE + 1}`,
+            { signal },
+          ),
+        ]);
 
-      const data = (await profileRes.json()) as SocialProfileType;
-      const postData = (await postsRes.json()) as SocialPostType[];
+        const data = (await profileRes.json()) as SocialProfileType;
+        const postData = (await postsRes.json()) as SocialPostType[];
 
-      if (signal?.aborted) return;
+        if (signal?.aborted) return;
 
-      setProfile(data);
-      setBioDraft(data.bio);
-      setPosts(postData.slice(0, POSTS_PAGE_SIZE));
-      setHasMorePosts(postData.length > POSTS_PAGE_SIZE);
-    } catch (loadError) {
-      // Request bị huỷ do đổi hồ sơ: bỏ qua, không hiển thị lỗi
-      if (signal?.aborted) return;
+        setProfile(data);
+        setBioDraft(data.bio);
+        setPosts(postData.slice(0, POSTS_PAGE_SIZE));
+        setHasMorePosts(postData.length > POSTS_PAGE_SIZE);
+      } catch (loadError) {
+        // Request bị huỷ do đổi hồ sơ: bỏ qua, không hiển thị lỗi
+        if (signal?.aborted) return;
 
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải hồ sơ này!",
-      );
-    } finally {
-      if (!signal?.aborted) setIsLoading(false);
-    }
-  }, [userId]);
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Không thể tải hồ sơ này!",
+        );
+      } finally {
+        if (!signal?.aborted) setIsLoading(false);
+      }
+    },
+    [userId],
+  );
 
   useEffect(() => {
     const controller = new AbortController();

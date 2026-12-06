@@ -11,7 +11,10 @@ const stripe = loadStripe(
   "pk_test_51UWZjaASOmM0YZe9cWtiMISV6rImbE6jqs7bMphvIqI0M3ZHF19YZQvjII4MEXOT3LV58xmuaKSFY5AGimH2vxQo00z4CEOlpL",
 );
 
-const fetchClientSecret = async (cart: CartItemsType) => {
+const fetchClientSecret = async (
+  cart: CartItemsType,
+  voucherCode: string | null,
+) => {
   // Proxy cùng site tự gắn access token từ cookie httpOnly
   const response = await fetch(
     `${paymentApi}/sessions/create-checkout-session`,
@@ -19,6 +22,7 @@ const fetchClientSecret = async (cart: CartItemsType) => {
       method: "POST",
       body: JSON.stringify({
         cart,
+        voucherCode: voucherCode || undefined,
       }),
       headers: {
         "Content-Type": "application/json",
@@ -41,8 +45,10 @@ const fetchClientSecret = async (cart: CartItemsType) => {
 
 const StripePaymentForm = ({
   shippingForm,
+  voucherCode,
 }: {
   shippingForm: ShippingFormInput;
+  voucherCode: string | null;
 }) => {
   const { cart } = useCartStore();
   const { isLoaded, isSignedIn } = useAuth();
@@ -51,9 +57,9 @@ const StripePaymentForm = ({
     if (!isSignedIn) return null;
 
     return {
-      clientSecret: fetchClientSecret(cart),
+      clientSecret: fetchClientSecret(cart, voucherCode),
     };
-  }, [cart, isSignedIn]);
+  }, [cart, isSignedIn, voucherCode]);
 
   if (!isLoaded || !options) {
     return <div>Loading .............. </div>;

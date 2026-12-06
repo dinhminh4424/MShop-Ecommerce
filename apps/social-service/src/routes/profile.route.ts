@@ -54,7 +54,9 @@ const sendFollowList = async (
 
   const cursor = parseCursor(query.cursor);
   const filter: Record<string, unknown> =
-    direction === "followers" ? { followingId: userId } : { followerId: userId };
+    direction === "followers"
+      ? { followingId: userId }
+      : { followerId: userId };
 
   if (cursor) {
     filter.createdAt = { $lt: cursor };
@@ -75,7 +77,9 @@ const sendFollowList = async (
   );
 
   const profiles = await Profile.find({ userId: { $in: counterpartIds } })
-    .select("userId name username image bio followerCount followingCount postCount")
+    .select(
+      "userId name username image bio followerCount followingCount postCount",
+    )
     .lean();
 
   const profileByUserId = new Map(

@@ -25,7 +25,7 @@ import { toast } from "react-toastify";
 
 const ProductActions = ({ product }: { product: ProductType }) => {
   const router = useRouter();
-  
+
   const [editOpen, setEditOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -38,12 +38,9 @@ const ProductActions = ({ product }: { product: ProductType }) => {
     try {
       setIsDeleting(true);
 
-      const res = await fetch(
-        `${productApi}/products/${product.id}`,
-        {
-          method: "DELETE",
-        },
-      );
+      const res = await fetch(`${productApi}/products/${product.id}`, {
+        method: "DELETE",
+      });
 
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -80,7 +77,6 @@ const ProductActions = ({ product }: { product: ProductType }) => {
             Copy Product ID
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setEditOpen(true)}>
-            <Pencil className="h-4 w-4" />
             Edit Product
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
