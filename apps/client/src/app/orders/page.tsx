@@ -283,10 +283,19 @@ const OrdersPage = async () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
-                    <span className="text-sm text-gray-500">Total</span>
-                    <span className="text-lg font-semibold">
-                      {formatAmount(order.amount || 0)}
-                    </span>
+                    <div className="flex flex-col items-end">
+                      {order.discountAmount ? (
+                        <span className="text-xs text-green-600">
+                          {`Giảm giá${order.voucherCode ? ` (${order.voucherCode})` : ""}: -${formatAmount(order.discountAmount)}`}
+                        </span>
+                      ) : null}
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm text-gray-500">Total</span>
+                        <span className="text-lg font-semibold">
+                          {formatAmount(order.amount || 0)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

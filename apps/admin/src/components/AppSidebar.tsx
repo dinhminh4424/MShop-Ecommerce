@@ -16,6 +16,7 @@ import {
   Star,
   User,
   ShoppingBasket,
+  BadgePercent,
 } from "lucide-react";
 import {
   Sidebar,
@@ -51,6 +52,7 @@ import AddOrder from "./AddOrder";
 import AddUser from "./AddUser";
 import AddCategory from "./AddCategory";
 import AddProduct from "./AddProduct";
+import AddVoucher from "./AddVoucher";
 import InboxBadge from "./InboxBadge";
 
 const items = [
@@ -285,6 +287,34 @@ const AppSidebar = () => {
                       </SidebarMenuButton>
                     </SheetTrigger>
                     <AddOrder />
+                  </Sheet>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              {/* VOUCHERS */}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Link href="/vouchers">
+                    <BadgePercent />
+                    See All Vouchers
+                    <LinkPending className="ml-auto" />
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+              {/* ADD VOUCHER */}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Sheet>
+                    <SheetTrigger asChild>
+                      <SidebarMenuButton asChild>
+                        <Link href="#">
+                          <Plus />
+                          Add Voucher
+                        </Link>
+                      </SidebarMenuButton>
+                    </SheetTrigger>
+                    <AddVoucher />
                   </Sheet>
                 </SidebarMenuButton>
               </SidebarMenuItem>
