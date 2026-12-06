@@ -16,6 +16,14 @@ const OrderSchema = new Schema(
       type: Number,
       require: true,
     },
+    // Mã giảm giá đã dùng và số tiền giảm thật Stripe áp dụng (cent).
+    // Đơn cũ chưa có hai field này vẫn đọc được.
+    voucherCode: {
+      type: String,
+    },
+    discountAmount: {
+      type: Number,
+    },
     // Khoá chống trùng đơn: webhook và trang /return có thể cùng chốt 1 session.
     // sparse để đơn cũ (chưa có field) không bị coi là trùng nhau.
     paymentSessionId: {
