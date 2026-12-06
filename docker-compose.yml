@@ -241,6 +241,8 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
       STOREFRONT_URL: ${STOREFRONT_URL}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      # payment-service gọi order-service để xác thực voucher khi tạo phiên
+      ORDER_SERVICE_URL: http://order:8001
     ports: ["127.0.0.1:8002:8002"]
     depends_on:
       kafka: { condition: service_healthy }
