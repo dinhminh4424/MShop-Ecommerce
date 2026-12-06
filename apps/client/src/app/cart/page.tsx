@@ -3,11 +3,12 @@
 import CartShoppingItem from "@/components/Shipping/CartShoppingItem";
 import ShippingForm from "@/components/Shipping/ShippingForm";
 import StripePaymentForm from "@/components/Payment/StripePaymentForm";
+import VoucherBox from "@/components/Payment/VoucherBox";
 import useCartStore from "@/stores/cartStore";
-import { ShippingFormInput } from "@repo/types";
+import { ShippingFormInput, VoucherValidationType } from "@repo/types";
 import { ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const step = [
   { id: 1, name: "Shopping Cart" },
@@ -79,8 +80,30 @@ const CartPage = () => {
   const activeStep = parseInt(searchParams.get("step") || "1");
 
   const [shippingForm, setShippingForm] = useState<ShippingFormInput>();
+  const [appliedVoucher, setAppliedVoucher] =
+    useState<VoucherValidationType | null>(null);
 
   const { removeFromCart, cart } = useCartStore();
+
+  const subtotal = useMemo(
+    () =>
+      cart.reduce(
+        (total, item) => total + Number(item.price) * item.quantity,
+        0,
+      ),
+    [cart],
+  );
+  const discount = appliedVoucher?.discountAmount ?? 0;
+  const orderTotal = Math.max(subtotal - discount, 0);
+
+  // Giỏ thay đổi thì mã đã áp không còn khớp tạm tính → bỏ để khách áp lại
+  useEffect(() => {
+    setAppliedVoucher((current) =>
+      current && Math.abs(current.subtotal - subtotal) > 0.001
+        ? null
+        : current,
+    );
+  }, [subtotal]);
 
   return (
     <div className="flex flex-col gap-8 items-center justify-center mt-12">
@@ -127,7 +150,10 @@ const CartPage = () => {
             <ShippingForm setShippingForm={setShippingForm} />
           ) : activeStep === 3 && shippingForm ? (
             // <PaymentForm />
-            <StripePaymentForm shippingForm={shippingForm} />
+            <StripePaymentForm
+              shippingForm={shippingForm}
+              voucherCode={appliedVoucher?.voucher.code ?? null}
+            />
           ) : (
             <p className="text-sm text-gray-500">
               Please fill in the shipping form to continue.
@@ -141,21 +167,21 @@ const CartPage = () => {
             <div className="flex justify-between text-sm">
               {/* Subtotal */}
               <p className=" text-gray-500 ">Subtotal</p>
-              <p className=" font-medium">
-                ${" "}
-                {cart
-                  .reduce(
-                    (total, item) => total + Number(item.price) * item.quantity,
-                    0,
-                  )
-                  .toFixed(2)}
-              </p>
+              <p className=" font-medium">${subtotal.toFixed(2)}</p>
             </div>
-            {/* Discount */}
-            <div className="flex justify-between text-sm">
-              <p className=" text-gray-500">Discount(10%)</p>
-              <p className=" font-medium">10%</p>
-            </div>
+            {/* Voucher */}
+            <VoucherBox
+              subtotal={subtotal}
+              applied={appliedVoucher}
+              onApplied={setAppliedVoucher}
+              onClear={() => setAppliedVoucher(null)}
+            />
+            {appliedVoucher && (
+              <div className="flex justify-between text-sm text-green-600">
+                <p>Giảm giá ({appliedVoucher.voucher.code})</p>
+                <p className="font-medium">-${discount.toFixed(2)}</p>
+              </div>
+            )}
             {/* Shipping */}
             <div className="flex justify-between text-sm">
               <p className=" text-gray-500">Shipping</p>
@@ -167,15 +193,7 @@ const CartPage = () => {
 
             <div className="flex justify-between ">
               <p className=" text-gray-800 font-semibold">Total</p>
-              <p className=" font-medium ">
-                $
-                {(
-                  cart.reduce(
-                    (total, item) => total + Number(item.price) * item.quantity,
-                    0,
-                  ) * 0.9
-                ).toFixed(2)}
-              </p>
+              <p className=" font-medium ">${orderTotal.toFixed(2)}</p>
             </div>
           </div>
           {activeStep === 1 && (
