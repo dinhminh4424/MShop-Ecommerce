@@ -118,9 +118,7 @@ const FollowListModal = ({
       setCursor(data.nextCursor);
     } catch (loadError) {
       toast.error(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải thêm!",
+        loadError instanceof Error ? loadError.message : "Không thể tải thêm!",
       );
     } finally {
       setIsLoadingMore(false);
