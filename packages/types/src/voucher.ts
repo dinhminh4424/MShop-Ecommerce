@@ -58,6 +58,14 @@ export type VoucherValidationType = {
   total: number;
 };
 
+/**
+ * Kết quả giữ lượt voucher cho một phiên thanh toán.
+ *
+ * `holdId` dùng để tiêu thụ lượt khi thanh toán xong hoặc giải phóng khi tạo
+ * phiên thất bại.
+ */
+export type VoucherHoldType = VoucherValidationType & { holdId: string };
+
 /** Schema dùng cho form quản trị voucher */
 export const voucherFormSchema = z
   .object({

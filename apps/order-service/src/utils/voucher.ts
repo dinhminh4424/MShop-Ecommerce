@@ -1,12 +1,17 @@
-import { Order, Voucher } from "@repo/order-db";
+import { randomUUID } from "node:crypto";
+import { Order, Voucher, VoucherRedemption } from "@repo/order-db";
 import type {
   VoucherDiscountType,
+  VoucherHoldType,
   VoucherInputType,
   VoucherType,
   VoucherValidationType,
 } from "@repo/types";
 
 const VOUCHER_CODE_PATTERN = /^[A-Z0-9_-]{3,30}$/;
+
+/** Thời gian giữ một lượt voucher cho phiên thanh toán (1 giờ). */
+const HOLD_TTL_MS = 60 * 60 * 1000;
 
 /** Dòng voucher rút gọn sau lean() (timestamps không có trong schema type). */
 export type LeanVoucher = {
@@ -18,6 +23,8 @@ export type LeanVoucher = {
   maxDiscountAmount?: number | null;
   minOrderAmount?: number | null;
   maxUses?: number | null;
+  usedCount?: number | null;
+  reservedCount?: number | null;
   startsAt?: Date | null;
   expiresAt?: Date | null;
   active?: boolean | null;
@@ -64,7 +71,7 @@ const toNonNegativeNumber = (value: unknown, label: string) => {
 
 export const toVoucherDTO = (
   voucher: LeanVoucher,
-  usedCount = 0,
+  usedCount = voucher.usedCount ?? 0,
 ): VoucherType => ({
   _id: voucher._id.toString(),
   code: voucher.code,
@@ -168,29 +175,87 @@ const computeDiscount = (voucher: LeanVoucher, subtotal: number) => {
   return round2(Math.min(discount, subtotal));
 };
 
-/** Tổng số đơn thành công đã dùng từng mã voucher. */
-export const getVoucherUsageMap = async () => {
-  const rows = await Order.aggregate<{ _id: string; count: number }>([
-    { $match: { voucherCode: { $type: "string" }, status: "success" } },
-    { $group: { _id: "$voucherCode", count: { $sum: 1 } } },
-  ]);
+/**
+ * Giải phóng các lượt giữ đã quá hạn (khách bỏ ngang phiên thanh toán).
+ * Gọi trước mỗi lần giữ lượt và định kỳ từ lúc khởi động service.
+ */
+export const releaseExpiredReservations = async () => {
+  const expired = await VoucherRedemption.find({
+    status: "reserved",
+    expiresAt: { $lte: new Date() },
+  })
+    .limit(200)
+    .lean();
 
-  return new Map(rows.map((row) => [String(row._id).toUpperCase(), row.count]));
+  let released = 0;
+
+  for (const redemption of expired) {
+    const removed = await VoucherRedemption.deleteOne({
+      _id: redemption._id,
+      status: "reserved",
+    });
+
+    if (!removed.deletedCount) continue;
+
+    released += 1;
+
+    await Voucher.updateOne(
+      { code: redemption.code, reservedCount: { $gt: 0 } },
+      { $inc: { reservedCount: -1 } },
+    );
+  }
+
+  return released;
 };
 
 /**
- * Kiểm tra một mã cho giỏ hàng hiện tại: trạng thái, thời gian, đơn tối thiểu,
- * tổng lượt dùng và giới hạn mỗi người dùng một lần.
+ * Đồng bộ bộ đếm usedCount/reservedCount từ dữ liệu thật.
+ *
+ * Chạy lúc khởi động để voucher tạo trước khi có bộ đếm (hoặc đơn cũ) vẫn
+ * được tính đúng khi kiểm tra giới hạn lượt dùng.
  */
-export const validateVoucherForUser = async ({
-  code,
-  subtotal,
-  userId,
-}: {
-  code: string;
-  subtotal: number;
-  userId: string;
-}): Promise<VoucherValidationType> => {
+export const syncVoucherCounters = async () => {
+  const [usageRows, reservedRows, vouchers] = await Promise.all([
+    Order.aggregate<{ _id: string; count: number }>([
+      { $match: { voucherCode: { $type: "string" }, status: "success" } },
+      { $group: { _id: "$voucherCode", count: { $sum: 1 } } },
+    ]),
+    VoucherRedemption.aggregate<{ _id: string; count: number }>([
+      {
+        $match: {
+          status: "reserved",
+          expiresAt: { $gt: new Date() },
+        },
+      },
+      { $group: { _id: "$code", count: { $sum: 1 } } },
+    ]),
+    Voucher.find().select("_id code").lean(),
+  ]);
+
+  const usedMap = new Map(
+    usageRows.map((row) => [String(row._id).toUpperCase(), row.count]),
+  );
+  const reservedMap = new Map(
+    reservedRows.map((row) => [String(row._id).toUpperCase(), row.count]),
+  );
+
+  for (const voucher of vouchers) {
+    await Voucher.updateOne(
+      { _id: voucher._id },
+      {
+        $set: {
+          usedCount: usedMap.get(voucher.code) ?? 0,
+          reservedCount: reservedMap.get(voucher.code) ?? 0,
+        },
+      },
+    );
+  }
+
+  return vouchers.length;
+};
+
+/** Tìm voucher và kiểm tra các điều kiện tĩnh của một đơn hàng. */
+const loadVoucherForOrder = async (code: string, subtotal: number) => {
   const normalizedCode =
     typeof code === "string" ? code.trim().toUpperCase() : "";
 
@@ -234,27 +299,39 @@ export const validateVoucherForUser = async ({
     );
   }
 
-  const usedCount = await Order.countDocuments({
-    voucherCode: voucher.code,
-    status: "success",
-  });
+  return { voucher, total };
+};
 
+/** Kiểm tra nhanh còn lượt dựa trên bộ đếm (cổng chặn thật là $inc nguyên tử). */
+const assertUsesLeft = (voucher: LeanVoucher) => {
   const maxUses = voucher.maxUses ?? 0;
+  const used = voucher.usedCount ?? 0;
+  const reserved = voucher.reservedCount ?? 0;
 
-  if (maxUses > 0 && usedCount >= maxUses) {
+  if (maxUses > 0 && used + reserved >= maxUses) {
     throw new VoucherError(400, "Mã giảm giá đã hết lượt sử dụng!");
   }
+};
 
-  const usedByUser = await Order.exists({
-    voucherCode: voucher.code,
-    status: "success",
-    userId,
-  });
+/**
+ * Mỗi người chỉ dùng một lần. Kiểm tra cả lịch sử đơn (đơn cũ trước khi có
+ * bản ghi redemption) lẫn bản ghi đã tiêu thụ hiện tại.
+ */
+const assertNotUsedByUser = async (code: string, userId: string) => {
+  const [usedBefore, redemption] = await Promise.all([
+    Order.exists({ voucherCode: code, status: "success", userId }),
+    VoucherRedemption.findOne({ code, userId }).lean(),
+  ]);
 
-  if (usedByUser) {
+  if (usedBefore || redemption?.status === "consumed") {
     throw new VoucherError(400, "Bạn đã sử dụng mã giảm giá này rồi!");
   }
 
+  return redemption;
+};
+
+/** Tính số tiền giảm, chặn trường hợp không còn gì để giảm. */
+const resolveDiscount = (voucher: LeanVoucher, total: number) => {
   const discountAmount = computeDiscount(voucher, total);
 
   if (discountAmount <= 0) {
@@ -264,10 +341,209 @@ export const validateVoucherForUser = async ({
     );
   }
 
+  return discountAmount;
+};
+
+/**
+ * Kiểm tra một mã cho giỏ hàng hiện tại (chỉ đọc, dùng để hiển thị trước khi
+ * thanh toán). Lượt dùng thật được giữ ở `holdVoucherForUser`.
+ */
+export const validateVoucherForUser = async ({
+  code,
+  subtotal,
+  userId,
+}: {
+  code: string;
+  subtotal: number;
+  userId: string;
+}): Promise<VoucherValidationType> => {
+  const { voucher, total } = await loadVoucherForOrder(code, subtotal);
+
+  assertUsesLeft(voucher);
+  await assertNotUsedByUser(voucher.code, userId);
+
+  const discountAmount = resolveDiscount(voucher, total);
+
   return {
-    voucher: toVoucherDTO(voucher, usedCount),
+    voucher: toVoucherDTO(voucher),
     subtotal: total,
     discountAmount,
     total: round2(total - discountAmount),
   };
+};
+
+/**
+ * Giữ một lượt voucher cho phiên thanh toán sắp tạo.
+ *
+ * Chống race theo 2 lớp:
+ * 1. Unique index (code, userId) của VoucherRedemption: hai lần bấm thanh toán
+ *    song song của cùng người chỉ tạo được một bản ghi.
+ * 2. `$inc reservedCount` có điều kiện `$expr` trên Voucher: hai người khác
+ *    nhau không thể cùng vượt quá maxUses.
+ */
+export const holdVoucherForUser = async ({
+  code,
+  subtotal,
+  userId,
+}: {
+  code: string;
+  subtotal: number;
+  userId: string;
+}): Promise<VoucherHoldType> => {
+  await releaseExpiredReservations();
+
+  const { voucher, total } = await loadVoucherForOrder(code, subtotal);
+
+  assertUsesLeft(voucher);
+
+  const discountAmount = resolveDiscount(voucher, total);
+  const validation: VoucherValidationType = {
+    voucher: toVoucherDTO(voucher),
+    subtotal: total,
+    discountAmount,
+    total: round2(total - discountAmount),
+  };
+
+  let existing = await assertNotUsedByUser(voucher.code, userId);
+
+  if (existing) {
+    if (existing.expiresAt.getTime() > Date.now()) {
+      // Khách thử lại thanh toán: dùng lại lượt giữ còn hạn, tránh chặn họ
+      // suốt 1 giờ chỉ vì phiên trước bị bỏ dở.
+      return { ...validation, holdId: existing.holdId };
+    }
+
+    // Lượt giữ đã quá hạn nhưng chưa được dọn — giải phóng rồi tạo mới
+    await VoucherRedemption.deleteOne({
+      _id: existing._id,
+      status: "reserved",
+    });
+    await Voucher.updateOne(
+      { code: voucher.code, reservedCount: { $gt: 0 } },
+      { $inc: { reservedCount: -1 } },
+    );
+    existing = null;
+  }
+
+  const holdId = randomUUID();
+
+  try {
+    await VoucherRedemption.create({
+      holdId,
+      code: voucher.code,
+      userId,
+      status: "reserved",
+      expiresAt: new Date(Date.now() + HOLD_TTL_MS),
+    });
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      throw new VoucherError(
+        400,
+        "Bạn đang giữ mã này cho một phiên thanh toán khác!",
+      );
+    }
+
+    throw error;
+  }
+
+  const reserved = await Voucher.findOneAndUpdate(
+    {
+      code: voucher.code,
+      $expr: {
+        $or: [
+          { $eq: [{ $ifNull: ["$maxUses", 0] }, 0] },
+          {
+            $lt: [
+              {
+                $add: [
+                  { $ifNull: ["$usedCount", 0] },
+                  { $ifNull: ["$reservedCount", 0] },
+                ],
+              },
+              { $ifNull: ["$maxUses", 0] },
+            ],
+          },
+        ],
+      },
+    },
+    { $inc: { reservedCount: 1 } },
+  );
+
+  if (!reserved) {
+    await VoucherRedemption.deleteOne({ holdId }).catch(() => null);
+    throw new VoucherError(400, "Mã giảm giá đã hết lượt sử dụng!");
+  }
+
+  return {
+    voucher: toVoucherDTO(voucher),
+    subtotal: total,
+    discountAmount,
+    total: round2(total - discountAmount),
+    holdId,
+  };
+};
+
+/** Giải phóng lượt giữ khi tạo phiên thanh toán thất bại. */
+export const releaseVoucherHold = async ({
+  holdId,
+  userId,
+}: {
+  holdId: string;
+  userId: string;
+}) => {
+  const deleted = await VoucherRedemption.findOneAndDelete({
+    holdId,
+    userId,
+    status: "reserved",
+  }).lean();
+
+  if (!deleted) return false;
+
+  await Voucher.updateOne(
+    { code: deleted.code, reservedCount: { $gt: 0 } },
+    { $inc: { reservedCount: -1 } },
+  );
+
+  return true;
+};
+
+/**
+ * Chuyển lượt giữ thành đã dùng khi đơn được tạo từ `payment.successful`.
+ * Idempotent: sự kiện lặp lại chỉ khớp bản ghi `reserved` một lần.
+ */
+export const consumeVoucherHold = async ({
+  holdId,
+  userId,
+  sessionId,
+  orderId,
+}: {
+  holdId: string;
+  userId: string;
+  sessionId?: string;
+  orderId?: string;
+}) => {
+  const redemption = await VoucherRedemption.findOneAndUpdate(
+    { holdId, userId, status: "reserved" },
+    {
+      $set: {
+        status: "consumed",
+        sessionId: sessionId ?? "",
+        orderId: orderId ?? "",
+      },
+    },
+    { new: true },
+  ).lean();
+
+  if (!redemption) return false;
+
+  await Voucher.updateOne(
+    { code: redemption.code },
+    { $inc: { usedCount: 1 } },
+  );
+  await Voucher.updateOne(
+    { code: redemption.code, reservedCount: { $gt: 0 } },
+    { $inc: { reservedCount: -1 } },
+  );
+
+  return true;
 };
