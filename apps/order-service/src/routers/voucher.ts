@@ -1,10 +1,11 @@
 import { Voucher } from "@repo/order-db";
 import type { VoucherInputType } from "@repo/types";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { shouldBeAdmin, shouldBeUser } from "../middleware/authMiddleware";
 import {
-  getVoucherUsageMap,
+  holdVoucherForUser,
   parseVoucherInput,
+  releaseVoucherHold,
   toVoucherDTO,
   validateVoucherForUser,
   VoucherError,
@@ -12,12 +13,26 @@ import {
 
 type IdParams = { id: string };
 type ValidateBody = { code?: string; subtotal?: number };
+type ReleaseBody = { holdId?: string };
+
+// Request đi qua proxy của Next nên IP là IP server proxy; dùng token làm khoá
+// để giới hạn theo từng người dùng.
+const rateLimitKey = (request: FastifyRequest) =>
+  request.headers.authorization ?? request.ip;
+
+const voucherRateLimit = (max: number) => ({
+  rateLimit: {
+    max,
+    timeWindow: "1 minute",
+    keyGenerator: rateLimitKey,
+  },
+});
 
 export const voucherRoute = async (fastify: FastifyInstance) => {
   // Kiểm tra mã cho giỏ hàng hiện tại (storefront gọi trước khi thanh toán)
   fastify.post(
     "/vouchers/validate",
-    { preHandler: shouldBeUser },
+    { preHandler: shouldBeUser, config: voucherRateLimit(15) },
     async (request, reply) => {
       const body = (request.body ?? {}) as ValidateBody;
 
@@ -39,21 +54,60 @@ export const voucherRoute = async (fastify: FastifyInstance) => {
     },
   );
 
+  // Giữ một lượt voucher cho phiên thanh toán sắp tạo (payment-service gọi)
+  fastify.post(
+    "/vouchers/hold",
+    { preHandler: shouldBeUser, config: voucherRateLimit(15) },
+    async (request, reply) => {
+      const body = (request.body ?? {}) as ValidateBody;
+
+      try {
+        const result = await holdVoucherForUser({
+          code: typeof body.code === "string" ? body.code : "",
+          subtotal: Number(body.subtotal),
+          userId: request.userId as string,
+        });
+
+        return reply.send(result);
+      } catch (error) {
+        if (error instanceof VoucherError) {
+          return reply.status(error.status).send({ message: error.message });
+        }
+
+        throw error;
+      }
+    },
+  );
+
+  // Giải phóng lượt giữ khi tạo phiên thanh toán thất bại
+  fastify.post(
+    "/vouchers/release",
+    { preHandler: shouldBeUser, config: voucherRateLimit(30) },
+    async (request, reply) => {
+      const body = (request.body ?? {}) as ReleaseBody;
+      const holdId = typeof body.holdId === "string" ? body.holdId : "";
+
+      if (!holdId) {
+        return reply.status(400).send({ message: "Thiếu holdId!" });
+      }
+
+      const released = await releaseVoucherHold({
+        holdId,
+        userId: request.userId as string,
+      });
+
+      return reply.send({ released });
+    },
+  );
+
   // Danh sách voucher cho trang quản trị, kèm số lượt đã dùng
   fastify.get(
     "/vouchers",
     { preHandler: shouldBeAdmin },
     async (_request, reply) => {
-      const [vouchers, usage] = await Promise.all([
-        Voucher.find().sort({ createdAt: -1 }).lean(),
-        getVoucherUsageMap(),
-      ]);
+      const vouchers = await Voucher.find().sort({ createdAt: -1 }).lean();
 
-      return reply.send(
-        vouchers.map((voucher) =>
-          toVoucherDTO(voucher, usage.get(voucher.code) ?? 0),
-        ),
-      );
+      return reply.send(vouchers.map((voucher) => toVoucherDTO(voucher)));
     },
   );
 
@@ -126,11 +180,9 @@ export const voucherRoute = async (fastify: FastifyInstance) => {
         Object.assign(voucher, fields);
         await voucher.save();
 
-        const usage = await getVoucherUsageMap();
-
         return reply.send({
           message: "Đã cập nhật voucher! 🎉",
-          voucher: toVoucherDTO(voucher, usage.get(voucher.code) ?? 0),
+          voucher: toVoucherDTO(voucher),
         });
       } catch (error) {
         if (error instanceof VoucherError) {

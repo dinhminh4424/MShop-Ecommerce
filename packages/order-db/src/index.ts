@@ -4,5 +4,10 @@ export {
   VoucherDiscountTypes,
   type VoucherSchemaType,
 } from "./voucher-model";
+export {
+  VoucherRedemption,
+  VoucherRedemptionStatuses,
+  type VoucherRedemptionSchemaType,
+} from "./voucher-redemption-model";
 
 export { connectOrderDB } from "./connection";
