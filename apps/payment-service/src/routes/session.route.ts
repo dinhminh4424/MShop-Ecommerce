@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import stripe from "../utils/stripe";
 import { shouldBeUser, type AppEnv } from "../middleware/authMiddleware";
-import { CartItemsType, VoucherValidationType } from "@repo/types";
+import { CartItemsType, VoucherHoldType } from "@repo/types";
 import { getStripeProductPrice } from "../utils/stripeProduct";
 import { publishOrderForSession } from "../utils/orderFromSession";
 
@@ -10,6 +10,32 @@ const sessionRoute = new Hono<AppEnv>();
 const ORDER_SERVICE_URL =
   process.env.ORDER_SERVICE_URL ?? "http://localhost:8001";
 const CURRENCY = "usd";
+
+const postOrderService = (
+  path: string,
+  authorization: string | undefined,
+  body: unknown,
+) =>
+  fetch(`${ORDER_SERVICE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(authorization ? { Authorization: authorization } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+/** Trả lại lượt voucher đã giữ nếu bước sau thất bại (best effort). */
+const releaseVoucherHold = async (
+  holdId: string,
+  authorization: string | undefined,
+) => {
+  try {
+    await postOrderService("/vouchers/release", authorization, { holdId });
+  } catch (error) {
+    console.error("Failed to release voucher hold:", error);
+  }
+};
 
 /**
  * Tạo coupon Stripe cho voucher đã được order-service xác thực.
@@ -20,8 +46,8 @@ const CURRENCY = "usd";
  *
  * Id coupon dựng từ mã + giá trị để tái sử dụng giữa các phiên.
  */
-const ensureVoucherCoupon = async (validation: VoucherValidationType) => {
-  const { voucher, discountAmount } = validation;
+const ensureVoucherCoupon = async (hold: VoucherHoldType) => {
+  const { voucher, discountAmount } = hold;
   const discountCents = Math.max(Math.round(discountAmount * 100), 1);
   const usePercent =
     voucher.discountType === "percent" && voucher.maxDiscountAmount <= 0;
@@ -94,38 +120,43 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
     0,
   );
 
-  // Voucher được xác thực lại ở server trước khi áp vào phiên Stripe,
-  // không tin số tiền do client gửi lên.
+  // Voucher được xác thực và giữ lượt ở server trước khi áp vào phiên Stripe,
+  // không tin số tiền do client gửi lên. Lượt giữ được trả lại nếu tạo phiên
+  // thất bại và được tiêu thụ khi đơn được tạo từ payment.successful.
+  const authorization = c.req.header("authorization");
   let voucherCouponId: string | undefined;
-  let appliedVoucherCode: string | undefined;
+  let voucherHold: VoucherHoldType | undefined;
 
   if (voucherCode) {
-    const authorization = c.req.header("authorization");
-    const validationRes = await fetch(`${ORDER_SERVICE_URL}/vouchers/validate`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(authorization ? { Authorization: authorization } : {}),
-      },
-      body: JSON.stringify({
-        code: voucherCode,
-        subtotal: subtotalCents / 100,
-      }),
+    const holdRes = await postOrderService("/vouchers/hold", authorization, {
+      code: voucherCode,
+      subtotal: subtotalCents / 100,
     });
 
-    const validation = (await validationRes.json().catch(() => null)) as
-      | (VoucherValidationType & { message?: string })
+    const hold = (await holdRes.json().catch(() => null)) as
+      | (VoucherHoldType & { message?: string })
       | null;
 
-    if (!validationRes.ok || !validation) {
+    if (!holdRes.ok || !hold) {
       return c.json(
-        { error: validation?.message ?? "Mã giảm giá không hợp lệ!" },
+        { error: hold?.message ?? "Mã giảm giá không hợp lệ!" },
         400,
       );
     }
 
-    voucherCouponId = await ensureVoucherCoupon(validation);
-    appliedVoucherCode = validation.voucher.code;
+    voucherHold = hold;
+
+    try {
+      voucherCouponId = await ensureVoucherCoupon(hold);
+    } catch (error) {
+      console.error("Failed to create voucher coupon:", error);
+      await releaseVoucherHold(hold.holdId, authorization);
+
+      return c.json(
+        { error: "Không tạo được mã giảm giá trên Stripe!" },
+        500,
+      );
+    }
   }
 
   try {
@@ -140,8 +171,13 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
       ...(voucherCouponId
         ? { discounts: [{ coupon: voucherCouponId }] }
         : {}),
-      ...(appliedVoucherCode
-        ? { metadata: { voucherCode: appliedVoucherCode } }
+      ...(voucherHold
+        ? {
+            metadata: {
+              voucherCode: voucherHold.voucher.code,
+              voucherHoldId: voucherHold.holdId,
+            },
+          }
         : {}),
 
       return_url: `${process.env.STOREFRONT_URL ?? "http://localhost:3002"}/return?session_id={CHECKOUT_SESSION_ID}`,
@@ -151,6 +187,10 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
       clientSecret: session.client_secret,
     });
   } catch (error) {
+    if (voucherHold) {
+      await releaseVoucherHold(voucherHold.holdId, authorization);
+    }
+
     console.error(error);
     return c.json(
       {

@@ -76,8 +76,10 @@ export const publishOrderForSession = async (
       products,
       shippingAddress: buildShippingAddress(session),
       // Voucher (nếu có): mã đã gắn vào metadata lúc tạo phiên, số tiền giảm
-      // do Stripe tính sẵn trong total_details (cent).
+      // do Stripe tính sẵn trong total_details (cent). voucherHoldId dùng để
+      // chuyển lượt giữ thành đã dùng bên order-service.
       voucherCode: session.metadata?.voucherCode || undefined,
+      voucherHoldId: session.metadata?.voucherHoldId || undefined,
       discountAmount: session.total_details?.amount_discount ?? 0,
     },
   });
