@@ -58,6 +58,17 @@ const VoucherSchema = new Schema(
       type: Boolean,
       default: true,
     },
+    // Bộ đếm phục vụ giới hạn lượt dùng, cập nhật nguyên tử khi giữ/tiêu thụ
+    // lượt. usedCount = đã tiêu thụ, reservedCount = đang giữ cho phiên
+    // thanh toán chưa hoàn tất.
+    usedCount: {
+      type: Number,
+      default: 0,
+    },
+    reservedCount: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
