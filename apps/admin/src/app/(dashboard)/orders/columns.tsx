@@ -83,6 +83,31 @@ export const columns: ColumnDef<OrderType>[] = [
     },
   },
   {
+    accessorKey: "voucherCode",
+    header: "Voucher",
+    cell: ({ row }) =>
+      row.original.voucherCode ? (
+        <span className="rounded-md border border-border px-2 py-0.5 font-mono text-xs">
+          {row.original.voucherCode}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">-</span>
+      ),
+  },
+  {
+    id: "discount",
+    header: () => <div className="text-right">Discount</div>,
+    cell: ({ row }) => {
+      const discount = row.original.discountAmount ?? 0;
+
+      return (
+        <div className="text-right text-green-600">
+          {discount > 0 ? `-$${(discount / 100).toFixed(2)}` : "-"}
+        </div>
+      );
+    },
+  },
+  {
     accessorKey: "amount",
     header: () => <div className="text-right">Amount</div>,
     cell: ({ row }) => {
