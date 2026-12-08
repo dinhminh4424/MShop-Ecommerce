@@ -8,7 +8,8 @@ import {
 import categoryRouter from "./routes/category.route";
 import productRouter from "./routes/product.route";
 import reviewRouter from "./routes/review.route";
-import { producer } from "./utils/kafka.js";
+import { consumer, producer } from "./utils/kafka.js";
+import { runKafkaSubscriptions } from "./utils/subscriptions.js";
 import { cachePing, getCacheStats } from "./utils/cache.js";
 
 const app = express();
@@ -69,7 +70,12 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
 
 const start = async () => {
   try {
-    await producer.connect();
+    // producer: phát product.created/updated/deleted cho payment-service
+    // consumer: nhận order.stock để trừ kho khi đơn đã thanh toán
+    await Promise.all([producer.connect(), consumer.connect()]);
+
+    await runKafkaSubscriptions();
+    await consumer.run();
 
     app.listen(8000, () => {
       console.log("Product service is running port 8000");
