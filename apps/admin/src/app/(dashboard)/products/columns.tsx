@@ -188,6 +188,34 @@ export const columns: ColumnDef<ProductType>[] = [
     },
   },
   {
+    accessorKey: "stock",
+    header: ({ column }) => (
+      <Button
+        variant="ghost"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      >
+        Stock
+        <ArrowUpDown className="ml-2 h-4 w-4" />
+      </Button>
+    ),
+    cell: ({ row }) => {
+      const stock = Number(row.original.stock) || 0;
+      const className =
+        stock <= 0
+          ? "font-medium text-red-600 dark:text-red-400"
+          : stock <= 5
+            ? "font-medium text-amber-600 dark:text-amber-400"
+            : "";
+
+      return <span className={className}>{stock}</span>;
+    },
+  },
+  {
+    accessorKey: "sold",
+    header: "Sold",
+    cell: ({ row }) => Number(row.original.sold) || 0,
+  },
+  {
     accessorKey: "shortDescription",
     header: "Short Description",
   },

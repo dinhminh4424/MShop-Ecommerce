@@ -84,6 +84,11 @@ Frontend cần ~20-40 giây để Next.js dev biên dịch trang đầu tiên.
 
 Không làm gì thêm — dữ liệu sản phẩm/đơn hàng cũ vẫn còn nguyên trong volume.
 
+> Tồn kho: migration `add_product_stock` thêm `stock`/`sold` vào `Product` và bảng
+> `StockMovement`. Sản phẩm cũ mặc định **100** để không bị chặn bán; admin sửa
+> tồn kho trong form sản phẩm. Khi đơn thanh toán xong, product-service nghe
+> Kafka `order.stock` và tự trừ kho (idempotent theo `orderId + productId`).
+
 ### Trường hợp database trống (máy mới, hoặc sau `docker compose down -v`)
 
 Chạy migration của Prisma rồi tạo tài khoản admin:
