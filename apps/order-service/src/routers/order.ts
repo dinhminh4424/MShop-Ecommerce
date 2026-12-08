@@ -1,8 +1,21 @@
-import { FastifyInstance } from "fastify";
+import { FastifyInstance, FastifyReply } from "fastify";
 import { shouldBeAdmin, shouldBeUser } from "../middleware/authMiddleware";
 import { Order } from "@repo/order-db";
 import { startOfMonth, subMonths } from "date-fns";
 import { OrderChartType } from "@repo/types";
+import { changeOrderStatus, OrderStatusError } from "../utils/order";
+
+const sendStatusError = (reply: FastifyReply, error: unknown) => {
+  if (error instanceof OrderStatusError) {
+    return reply.status(error.statusCode).send({ message: error.message });
+  }
+
+  console.log("ORDER STATUS ERROR:", error);
+
+  return reply
+    .status(500)
+    .send({ message: "Không thể cập nhật trạng thái đơn hàng!" });
+};
 
 export const orderRoute = async (fastify: FastifyInstance) => {
   fastify.get(
@@ -23,6 +36,58 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       const orders = await Order.find().limit(limit).sort({ createdAt: -1 });
 
       return reply.send(orders);
+    },
+  );
+
+  // Admin đổi trạng thái theo state machine (hiện dùng: cancel đơn failed,
+  // refund đơn success). Chuyển không hợp lệ trả 409, trạng thái lạ trả 400.
+  fastify.patch(
+    "/orders/:id/status",
+    { preHandler: shouldBeAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as {
+        status?: unknown;
+        reason?: unknown;
+      };
+
+      try {
+        const { changed, order } = await changeOrderStatus({
+          orderId: id,
+          nextStatus: body.status,
+          actorRole: "admin",
+          actorId: request.userId,
+          reason: typeof body.reason === "string" ? body.reason : undefined,
+        });
+
+        return reply.send({ changed, order });
+      } catch (error) {
+        return sendStatusError(reply, error);
+      }
+    },
+  );
+
+  // Khách tự huỷ đơn chưa thanh toán của mình. Đơn đã trả tiền phải hoàn tiền
+  // nên trả 409 kèm hướng dẫn.
+  fastify.post(
+    "/orders/:id/cancel",
+    { preHandler: shouldBeUser },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+
+      try {
+        const { changed, order } = await changeOrderStatus({
+          orderId: id,
+          nextStatus: "cancelled",
+          actorRole: "user",
+          actorId: request.userId,
+          ownerId: request.userId,
+        });
+
+        return reply.send({ changed, order });
+      } catch (error) {
+        return sendStatusError(reply, error);
+      }
     },
   );
 
