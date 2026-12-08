@@ -27,6 +27,25 @@ export const createOrder = async (order: PaymentSuccessfulOrder) => {
       }
     }
 
+    // Trừ kho ở product-service; event lặp lại được chống trùng theo
+    // (orderId, productId). Khách đã trả tiền nên lỗi Kafka chỉ ghi log.
+    const stockItems = (saved.products ?? [])
+      .filter((product) => Number(product.productId) > 0)
+      .map((product) => ({
+        productId: Number(product.productId),
+        quantity: Number(product.quantity) || 0,
+      }));
+
+    if (stockItems.length > 0 && saved.status === "success") {
+      try {
+        await producer.send("order.stock", {
+          value: { orderId: String(saved._id), items: stockItems },
+        });
+      } catch (error) {
+        console.log("STOCK EVENT ERROR:", error);
+      }
+    }
+
     await producer.send("order.created", {
       value: {
         orderId: String(saved._id),
