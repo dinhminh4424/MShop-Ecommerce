@@ -9,6 +9,8 @@ const sessionRoute = new Hono<AppEnv>();
 
 const ORDER_SERVICE_URL =
   process.env.ORDER_SERVICE_URL ?? "http://localhost:8001";
+const PRODUCT_SERVICE_URL =
+  process.env.PRODUCT_SERVICE_URL ?? "http://localhost:8000";
 const CURRENCY = "usd";
 
 const postOrderService = (
@@ -24,6 +26,37 @@ const postOrderService = (
     },
     body: JSON.stringify(body),
   });
+
+/**
+ * Kiểm tra tồn kho trước khi giữ voucher và mở phiên Stripe.
+ * Trả về thông báo lỗi nếu thiếu hàng, null nếu đủ.
+ */
+const checkCartStock = async (
+  cart: CartItemsType,
+  authorization: string | undefined,
+) => {
+  const items = cart.map((item) => ({
+    productId: Number(item.id),
+    quantity: Number(item.quantity) || 0,
+  }));
+
+  const res = await fetch(`${PRODUCT_SERVICE_URL}/products/stock/check`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(authorization ? { Authorization: authorization } : {}),
+    },
+    body: JSON.stringify({ items }),
+  });
+
+  if (res.ok) return null;
+
+  const body = (await res.json().catch(() => null)) as {
+    message?: string;
+  } | null;
+
+  return body?.message || "Không đủ hàng trong kho!";
+};
 
 /** Trả lại lượt voucher đã giữ nếu bước sau thất bại (best effort). */
 const releaseVoucherHold = async (
@@ -120,10 +153,18 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
     0,
   );
 
+  const authorization = c.req.header("authorization");
+
+  // Hết hàng thì dừng trước khi giữ lượt voucher / tạo phiên Stripe.
+  const stockError = await checkCartStock(cart, authorization);
+
+  if (stockError) {
+    return c.json({ error: stockError }, 409);
+  }
+
   // Voucher được xác thực và giữ lượt ở server trước khi áp vào phiên Stripe,
   // không tin số tiền do client gửi lên. Lượt giữ được trả lại nếu tạo phiên
   // thất bại và được tiêu thụ khi đơn được tạo từ payment.successful.
-  const authorization = c.req.header("authorization");
   let voucherCouponId: string | undefined;
   let voucherHold: VoucherHoldType | undefined;
 

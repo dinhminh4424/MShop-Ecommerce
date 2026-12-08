@@ -199,6 +199,23 @@ step(
   firstItem,
 );
 
+// product-service nhận order.stock qua Kafka rồi trừ kho (bất đồng bộ).
+let stocked = null;
+for (let i = 0; i < 10; i++) {
+  stocked = await call("GET", `${PRODUCT}/products/${productId}`);
+  const current = stocked.json?.product;
+  if (current && current.stock === 99 && current.sold === 1) break;
+  await sleep(1000);
+}
+step(
+  "7c. stock deducted after payment",
+  stocked?.json?.product?.stock === 99 && stocked?.json?.product?.sold === 1,
+  stocked?.json?.product && {
+    stock: stocked.json.product.stock,
+    sold: stocked.json.product.sold,
+  },
+);
+
 const convo = await call("POST", `${CHAT}/conversations/me`, {
   token: userToken,
   body: { name: "QA Flow", email },

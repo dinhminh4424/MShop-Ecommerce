@@ -3,6 +3,7 @@ import { db as Prisma } from "@repo/product-db";
 import { producer } from "../utils/kafka";
 import { StripeProductType } from "@repo/types";
 import { cacheTtl, hashQuery, invalidateCache, remember } from "../utils/cache";
+import { checkStock, normalizeStockItems } from "../utils/stock";
 
 export const createProduct = async (req: Request, res: Response) => {
   try {
@@ -25,8 +26,18 @@ export const createProduct = async (req: Request, res: Response) => {
       });
     }
 
+    const stock = Number(req.body.stock ?? 100);
+
+    if (!Number.isInteger(stock) || stock < 0) {
+      return res
+        .status(400)
+        .json({ message: "Stock must be a non-negative integer!" });
+    }
+
     const product = await Prisma.orm.public.Product.create({
       ...req.body,
+      stock,
+      sold: 0,
     });
 
     const stripeProduct: StripeProductType = {
@@ -72,6 +83,21 @@ export const updateProduct = async (req: Request, res: Response) => {
 
     const { colors, images } = req.body;
 
+    // Stock do admin nhập tay; bỏ trống thì giữ nguyên tồn kho hiện tại.
+    let stock: number | undefined;
+
+    if (req.body.stock !== undefined) {
+      const parsed = Number(req.body.stock);
+
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        return res
+          .status(400)
+          .json({ message: "Stock must be a non-negative integer!" });
+      }
+
+      stock = parsed;
+    }
+
     if (colors !== undefined) {
       if (!Array.isArray(colors) || colors.length === 0) {
         return res.status(400).json({ message: "Colors array is required!" });
@@ -106,6 +132,7 @@ export const updateProduct = async (req: Request, res: Response) => {
       sizes: req.body.sizes ?? existing.sizes,
       colors: req.body.colors ?? existing.colors,
       images: req.body.images ?? existing.images,
+      stock: stock ?? existing.stock,
     });
 
     // Stripe chỉ quan tâm tên và giá → chỉ phát event khi 2 field này đổi
@@ -269,6 +296,28 @@ export const getProducts = async (req: Request, res: Response) => {
     });
   }
 };
+export const checkProductStock = async (req: Request, res: Response) => {
+  try {
+    const items = normalizeStockItems(req.body?.items);
+
+    if (items.length === 0) {
+      return res
+        .status(400)
+        .json({ message: "Danh sách sản phẩm không hợp lệ!" });
+    }
+
+    const result = await checkStock(items);
+
+    return res.status(result.ok ? 200 : 409).json(result);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to check product stock",
+    });
+  }
+};
+
 export const getProduct = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;

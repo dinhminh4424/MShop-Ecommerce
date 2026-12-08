@@ -5,10 +5,12 @@ import ShippingForm from "@/components/Shipping/ShippingForm";
 import StripePaymentForm from "@/components/Payment/StripePaymentForm";
 import VoucherBox from "@/components/Payment/VoucherBox";
 import useCartStore from "@/stores/cartStore";
+import { productApi } from "@/lib/api";
 import { ShippingFormInput, VoucherValidationType } from "@repo/types";
 import { ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "react-toastify";
 
 const step = [
   { id: 1, name: "Shopping Cart" },
@@ -82,6 +84,7 @@ const CartPage = () => {
   const [shippingForm, setShippingForm] = useState<ShippingFormInput>();
   const [appliedVoucher, setAppliedVoucher] =
     useState<VoucherValidationType | null>(null);
+  const [checkingStock, setCheckingStock] = useState(false);
 
   const { removeFromCart, cart } = useCartStore();
 
@@ -104,6 +107,62 @@ const CartPage = () => {
         : current,
     );
   }, [subtotal]);
+
+  // Đọc lại tồn kho mới nhất trước khi sang bước địa chỉ: giỏ có thể đã nằm
+  // trong localStorage từ lâu, kho thì đã thay đổi.
+  const handleContinue = async () => {
+    if (checkingStock) return;
+
+    setCheckingStock(true);
+
+    try {
+      const ids = [...new Set(cart.map((item) => String(item.id)))];
+
+      const products = await Promise.all(
+        ids.map(async (id) => {
+          const res = await fetch(`${productApi}/products/${id}`);
+
+          if (!res.ok) return null;
+
+          const data = (await res.json().catch(() => null)) as {
+            product?: { id: number; name: string; stock?: number };
+          } | null;
+
+          return data?.product ?? null;
+        }),
+      );
+
+      const stockById = new Map<string, number>();
+
+      for (const product of products) {
+        if (product) {
+          stockById.set(String(product.id), Number(product.stock ?? 0));
+        }
+      }
+
+      const shortage = cart.find(
+        (item) => (stockById.get(String(item.id)) ?? 0) < item.quantity,
+      );
+
+      if (shortage) {
+        const available = stockById.get(String(shortage.id)) ?? 0;
+
+        toast.error(
+          available > 0
+            ? `"${shortage.name}" chỉ còn ${available} sản phẩm!`
+            : `"${shortage.name}" đã hết hàng!`,
+        );
+
+        return;
+      }
+
+      router.push("/cart?step=2", { scroll: false });
+    } catch {
+      toast.error("Không kiểm tra được tồn kho, vui lòng thử lại!");
+    } finally {
+      setCheckingStock(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-8 items-center justify-center mt-12">
@@ -198,12 +257,11 @@ const CartPage = () => {
           </div>
           {activeStep === 1 && (
             <button
-              onClick={() => {
-                router.push("/cart?step=2", { scroll: false });
-              }}
-              className="w-full bg-gray-800 hover:bg-gray-900 transition-all duration-300 text-white p-2 rounded-lg cursor-pointer flex items-center justify-center gap-2"
+              onClick={handleContinue}
+              disabled={checkingStock}
+              className="w-full bg-gray-800 hover:bg-gray-900 transition-all duration-300 text-white p-2 rounded-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Continue
+              {checkingStock ? "Đang kiểm tra tồn kho..." : "Continue"}
               <ArrowRight className="w-3 h-3" />
             </button>
           )}

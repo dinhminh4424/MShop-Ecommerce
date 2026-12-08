@@ -66,6 +66,7 @@ const ProductForm = ({ categories, product, onSuccess }: ProductFormProps) => {
           shortDescription: product.shortDescription,
           description: product.description,
           price: Number(product.price),
+          stock: Number(product.stock ?? 0),
           categorySlug: product.categorySlug,
           sizes: toSizes(product.sizes),
           colors: toColors(product.colors),
@@ -77,6 +78,7 @@ const ProductForm = ({ categories, product, onSuccess }: ProductFormProps) => {
           description: "",
           shortDescription: "",
           price: 0,
+          stock: 100,
           sizes: [],
           colors: [],
           images: {},
@@ -195,6 +197,34 @@ const ProductForm = ({ categories, product, onSuccess }: ProductFormProps) => {
                 />
               </FormControl>
               <FormDescription>Enter the price of the product.</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="stock"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Stock</FormLabel>
+              <FormControl>
+                <Input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={field.value ?? ""}
+                  onChange={(e) => {
+                    field.onChange(
+                      e.target.value === ""
+                        ? 0
+                        : Math.max(Math.floor(e.target.valueAsNumber), 0),
+                    );
+                  }}
+                />
+              </FormControl>
+              <FormDescription>
+                Số lượng tồn kho hiện tại. Đơn thanh toán xong sẽ tự trừ kho.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
