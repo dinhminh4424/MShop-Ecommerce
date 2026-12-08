@@ -10,6 +10,19 @@ export type StripeProductType = {
   price: number;
 };
 
+// Kiểm tra tồn kho trước khi tạo phiên thanh toán.
+export type StockCheckItemType = {
+  productId: number;
+  quantity: number;
+};
+
+export type StockShortageType = {
+  productId: number;
+  name: string;
+  requested: number;
+  available: number;
+};
+
 export const colors = [
   "blue",
   "green",
@@ -63,6 +76,10 @@ export const ProductFormSchema = z
     price: z
       .number({ message: "Price is required!" })
       .min(1, { message: "Price is required!" }),
+    stock: z
+      .number({ message: "Stock is required!" })
+      .int({ message: "Stock must be an integer!" })
+      .min(0, { message: "Stock cannot be negative!" }),
     categorySlug: z
       .string({ message: "CategorySlug is required!" })
       .min(1, { message: "CategorySlug is required!" }),

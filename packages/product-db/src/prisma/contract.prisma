@@ -50,12 +50,33 @@ model Product {
   colors              String[]
   images              Json
   reviewsClosed       Boolean           @default(false)
+  /// Tồn kho hiện tại. Sản phẩm cũ nhận 100 để không bị chặn bán sau migration.
+  stock               Int               @default(100)
+  /// Đã bán (chỉ tăng khi đơn thanh toán thành công).
+  sold                Int               @default(0)
   createdAt           TimestamptzString @default(now())
   updatedAt           temporal.updatedAtString()
 
   categorySlug        String
   category            Category @relation(fields: [categorySlug], references: [slug])
+  movements           StockMovement[]
 
+}
+
+/// Lịch sử trừ kho theo đơn. Unique (orderId, productId) để Kafka giao lặp
+/// (at-least-once) không trừ kho hai lần cho cùng một đơn.
+model StockMovement {
+  id          Int               @id @default(autoincrement())
+  orderId     String
+  /// Số lượng thực trừ; có thể nhỏ hơn số khách đặt nếu tồn kho thiếu do race.
+  quantity    Int
+  createdAt   TimestamptzString @default(now())
+
+  productId   Int
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, productId])
+  @@index([productId])
 }
 
 model Review {

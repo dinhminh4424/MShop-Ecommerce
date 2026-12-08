@@ -243,9 +243,12 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
       # payment-service gọi order-service để xác thực voucher khi tạo phiên
       ORDER_SERVICE_URL: http://order:8001
+      # và product-service để kiểm tra tồn kho trước khi mở phiên
+      PRODUCT_SERVICE_URL: http://product:8000
     ports: ["127.0.0.1:8002:8002"]
     depends_on:
       kafka: { condition: service_healthy }
+      product: { condition: service_healthy }
     healthcheck:
       <<: *healthcheck
       test:
