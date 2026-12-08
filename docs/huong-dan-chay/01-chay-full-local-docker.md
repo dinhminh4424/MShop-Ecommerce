@@ -141,6 +141,33 @@ Chạy smoke test E2E toàn luồng (đăng ký → tạo sản phẩm → webho
 pnpm e2e:smoke
 ```
 
+Chạy unit test của state machine trạng thái đơn (không cần hạ tầng):
+
+```bash
+pnpm --filter order-service test
+```
+
+---
+
+## Trạng thái đơn hàng
+
+Bốn trạng thái và luật chuyển nằm ở `packages/order-db/src/order-status.ts`:
+
+| Từ        | Sang        | Khi nào                                             |
+| --------- | ----------- | --------------------------------------------------- |
+| `success` | `refunded`  | Admin hoàn tiền đơn đã thanh toán                   |
+| `failed`  | `cancelled` | Khách/admin huỷ đơn chưa thanh toán                 |
+| —         | —           | `cancelled`, `refunded` là trạng thái cuối          |
+
+- Gửi lặp cùng một chuyển trạng thái (bấm 2 lần, event giao lại) là no-op.
+- Admin đổi trạng thái ở trang **Orders** → menu hành động, gọi
+  `PATCH /orders/:id/status` (cần quyền admin). Khách tự huỷ đơn thất bại của
+  mình qua `POST /orders/:id/cancel`.
+- Hoàn tiền cộng lại kho qua Kafka `order.stock.restore` (chống cộng trùng theo
+  `StockMovement`). Tiền hoàn thực tế vẫn thao tác trên Stripe dashboard — hệ
+  thống chỉ ghi nhận trạng thái.
+- Mỗi lần đổi trạng thái được lưu vào `statusHistory` (ai đổi, lúc nào, lý do).
+
 ---
 
 ## Bước 5 — Vòng lặp phát triển

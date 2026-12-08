@@ -1,5 +1,6 @@
 import { orderServiceUrl, productServiceUrl } from "@/lib/service-url";
 import { getSession } from "@/lib/session";
+import CancelOrderButton from "@/components/Order/CancelOrderButton";
 import OrderItemImage from "@/components/Order/OrderItemImage";
 import { OrderType, ProductType } from "@repo/types";
 import { ArrowRight, PackageOpen } from "lucide-react";
@@ -90,6 +91,21 @@ const formatDate = (date?: Date | string | null) => {
   return date ? new Date(date).toLocaleDateString("vi-VN") : "-";
 };
 
+// Nhãn + màu cho 4 trạng thái của state machine đơn hàng
+type OrderStatusMeta = { label: string; className: string };
+
+const ORDER_STATUS_META: Record<string, OrderStatusMeta> = {
+  success: { label: "Success", className: "bg-green-100 text-green-700" },
+  failed: { label: "Failed", className: "bg-red-100 text-red-600" },
+  cancelled: { label: "Cancelled", className: "bg-gray-100 text-gray-600" },
+  refunded: { label: "Refunded", className: "bg-blue-100 text-blue-700" },
+};
+
+const FALLBACK_STATUS_META: OrderStatusMeta = {
+  label: "Unknown",
+  className: "bg-gray-100 text-gray-600",
+};
+
 // Newest order first, so a freshly placed order shows up at the top
 const sortByNewest = (orders: OrderType[]) => {
   return [...orders].sort((a, b) => {
@@ -155,7 +171,8 @@ const OrdersPage = async () => {
       {/* ORDERS */}
       <div className="flex flex-col gap-6">
         {orders.map((order) => {
-          const isSuccess = order.status === "success";
+          const status = order.status ?? "";
+          const statusMeta = ORDER_STATUS_META[status] ?? FALLBACK_STATUS_META;
           const itemsCount =
             order.products?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
@@ -184,14 +201,13 @@ const OrdersPage = async () => {
                     </span>
                   </div>
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${
-                      isSuccess
-                        ? "bg-green-100 text-green-700"
-                        : "bg-red-100 text-red-600"
-                    }`}
+                    className={`rounded-full px-3 py-1 text-xs font-medium ${statusMeta.className}`}
                   >
-                    {isSuccess ? "Success" : "Failed"}
+                    {statusMeta.label}
                   </span>
+                  {status === "failed" && (
+                    <CancelOrderButton orderId={order._id} />
+                  )}
                 </div>
               </div>
 

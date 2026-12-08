@@ -1,7 +1,7 @@
 import mongoose, { InferSchemaType, model } from "mongoose";
+import { ORDER_STATUSES } from "./order-status";
 const { Schema } = mongoose;
 
-export const OrderStatus = ["success", "failed"] as const;
 const OrderSchema = new Schema(
   {
     userId: {
@@ -34,7 +34,32 @@ const OrderSchema = new Schema(
     status: {
       type: String,
       require: true,
-      enum: OrderStatus,
+      enum: [...ORDER_STATUSES],
+    },
+    // Nhật ký chuyển trạng thái (ai đổi, lúc nào, vì sao) để đối soát khiếu
+    // nại hoàn tiền. Đơn cũ chưa có mảng này vẫn đọc được.
+    statusHistory: {
+      type: [
+        {
+          status: {
+            type: String,
+            enum: [...ORDER_STATUSES],
+            required: true,
+          },
+          at: {
+            type: Date,
+            required: true,
+            default: Date.now,
+          },
+          by: {
+            type: String,
+          },
+          reason: {
+            type: String,
+          },
+        },
+      ],
+      default: [],
     },
     products: {
       type: [

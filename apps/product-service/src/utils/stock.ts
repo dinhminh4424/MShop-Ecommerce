@@ -147,3 +147,77 @@ export const applyOrderStock = async (
 
   return changed;
 };
+
+/**
+ * Hoàn kho cho đơn đã được hoàn tiền.
+ *
+ * Cộng lại đúng phần đã trừ, đọc từ StockMovement của đơn. Sau khi hoàn, phần
+ * `quantity` của movement được đưa về 0 (nghĩa là "đã trừ còn hiệu lực"), nên
+ * event hoàn tiền giao lặp hay bấm hoàn tiền hai lần đều không cộng kho hai lần.
+ * Đơn chưa từng bị trừ kho (failed) không có movement nên hoàn tiền là no-op.
+ */
+export const restoreOrderStock = async (orderId: string) => {
+  const movements = await Prisma.orm.public.StockMovement.where({
+    orderId,
+  }).all();
+
+  let restored = 0;
+
+  for (const movement of movements) {
+    if (Number(movement.quantity) <= 0) continue;
+
+    try {
+      const result = await Prisma.transaction(async (tx) => {
+        const current = await tx.orm.public.StockMovement.where({
+          id: movement.id,
+        })
+          .forUpdate()
+          .first();
+
+        if (!current || Number(current.quantity) <= 0) {
+          return "skipped" as const;
+        }
+
+        const quantity = Math.max(Number(current.quantity) || 0, 0);
+
+        const product = await tx.orm.public.Product.where({
+          id: current.productId,
+        })
+          .forUpdate()
+          .first();
+
+        if (!product) return "missing" as const;
+
+        // Đánh dấu đã hoàn trước khi cộng kho, trong cùng transaction.
+        await tx.orm.public.StockMovement.where({ id: current.id }).update({
+          quantity: 0,
+        });
+
+        await tx.orm.public.Product.where({ id: current.productId }).update({
+          stock: (Number(product.stock) || 0) + quantity,
+          sold: Math.max((Number(product.sold) || 0) - quantity, 0),
+        });
+
+        return "restored" as const;
+      });
+
+      if (result === "restored") restored += 1;
+      if (result === "missing") {
+        console.warn(
+          `[stock] Không tìm thấy sản phẩm ${movement.productId} để hoàn kho cho đơn ${orderId}`,
+        );
+      }
+    } catch (error) {
+      console.error(
+        `[stock] Hoàn kho thất bại cho đơn ${orderId} / sản phẩm ${movement.productId}:`,
+        error,
+      );
+    }
+  }
+
+  if (restored > 0) {
+    await invalidateCache("products");
+  }
+
+  return restored;
+};
