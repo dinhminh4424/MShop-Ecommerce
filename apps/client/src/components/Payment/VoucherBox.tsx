@@ -60,8 +60,7 @@ const VoucherBox = ({
         body: JSON.stringify({ code: normalizedCode, subtotal }),
       });
       const data = (await res.json().catch(() => null)) as
-        | (VoucherValidationType & { message?: string })
-        | null;
+        (VoucherValidationType & { message?: string }) | null;
 
       if (!res.ok || !data) {
         throw new Error(data?.message ?? "Mã giảm giá không hợp lệ!");

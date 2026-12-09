@@ -141,7 +141,8 @@ Chạy smoke test E2E toàn luồng (đăng ký → tạo sản phẩm → webho
 pnpm e2e:smoke
 ```
 
-Chạy unit test của state machine trạng thái đơn (không cần hạ tầng):
+Chạy unit test của state machine trạng thái đơn và điều kiện hoàn tiền
+(không cần hạ tầng):
 
 ```bash
 pnpm --filter order-service test
@@ -153,19 +154,23 @@ pnpm --filter order-service test
 
 Bốn trạng thái và luật chuyển nằm ở `packages/order-db/src/order-status.ts`:
 
-| Từ        | Sang        | Khi nào                                             |
-| --------- | ----------- | --------------------------------------------------- |
-| `success` | `refunded`  | Admin hoàn tiền đơn đã thanh toán                   |
-| `failed`  | `cancelled` | Khách/admin huỷ đơn chưa thanh toán                 |
-| —         | —           | `cancelled`, `refunded` là trạng thái cuối          |
+| Từ        | Sang        | Khi nào                                    |
+| --------- | ----------- | ------------------------------------------ |
+| `success` | `refunded`  | Admin hoàn tiền đơn đã thanh toán          |
+| `failed`  | `cancelled` | Khách/admin huỷ đơn chưa thanh toán        |
+| —         | —           | `cancelled`, `refunded` là trạng thái cuối |
 
 - Gửi lặp cùng một chuyển trạng thái (bấm 2 lần, event giao lại) là no-op.
 - Admin đổi trạng thái ở trang **Orders** → menu hành động, gọi
   `PATCH /orders/:id/status` (cần quyền admin). Khách tự huỷ đơn thất bại của
   mình qua `POST /orders/:id/cancel`.
+- Hoàn tiền thật trên Stripe: admin chọn **Mark as refunded** → order-service gọi
+  `POST /refunds` (admin-only) của payment-service; endpoint này hoàn toàn bộ
+  `amount_total` của Checkout Session với `idempotencyKey` theo orderId, rồi mới
+  ghi `refunded` + `refundId`/`refundedAt`. Stripe từ chối thì đơn giữ nguyên
+  `success` và admin thấy lỗi trên UI.
 - Hoàn tiền cộng lại kho qua Kafka `order.stock.restore` (chống cộng trùng theo
-  `StockMovement`). Tiền hoàn thực tế vẫn thao tác trên Stripe dashboard — hệ
-  thống chỉ ghi nhận trạng thái.
+  `StockMovement`).
 - Mỗi lần đổi trạng thái được lưu vào `statusHistory` (ai đổi, lúc nào, lý do).
 
 ---

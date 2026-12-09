@@ -6,7 +6,7 @@
   "types": "module",
   "scripts": {
     "dev": "tsx --env-file=.env --watch src/index.ts",
-    "test": "node --import tsx --test src/utils/order-status.test.ts",
+    "test": "node --import tsx --test src/utils/order-status.test.ts src/utils/refund.test.ts",
     "check-types": "tsc --noEmit"
   },
   "keywords": [],

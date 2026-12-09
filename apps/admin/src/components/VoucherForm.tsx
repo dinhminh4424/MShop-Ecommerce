@@ -73,7 +73,9 @@ const VoucherForm = ({ voucher, onSuccess }: VoucherFormProps) => {
       };
 
       const res = await fetch(
-        voucher ? `${orderApi}/vouchers/${voucher._id}` : `${orderApi}/vouchers`,
+        voucher
+          ? `${orderApi}/vouchers/${voucher._id}`
+          : `${orderApi}/vouchers`,
         {
           method: voucher ? "PUT" : "POST",
           body: JSON.stringify(payload),
@@ -155,10 +157,7 @@ const VoucherForm = ({ voucher, onSuccess }: VoucherFormProps) => {
               <FormItem>
                 <FormLabel>Discount type</FormLabel>
                 <FormControl>
-                  <Select
-                    value={field.value}
-                    onValueChange={field.onChange}
-                  >
+                  <Select value={field.value} onValueChange={field.onChange}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>

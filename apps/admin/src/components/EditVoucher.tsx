@@ -59,11 +59,7 @@ const EditVoucher = ({ voucher }: { voucher: VoucherType }) => {
         <Pencil className="h-4 w-4" />
         Edit
       </Button>
-      <EditVoucherSheet
-        voucher={voucher}
-        open={open}
-        onOpenChange={setOpen}
-      />
+      <EditVoucherSheet voucher={voucher} open={open} onOpenChange={setOpen} />
     </>
   );
 };

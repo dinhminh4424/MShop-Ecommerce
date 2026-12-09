@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 
 import { attachAuth, type AppEnv } from "./middleware/authMiddleware.js";
+import refundRoute from "./routes/refund.route.js";
 import sessionRoute from "./routes/session.route.js";
 import webhookRoute from "./routes/webhooks.route.js";
 import { consumer, producer } from "./utils/kafka.js";
@@ -29,6 +30,7 @@ app.get("/health", (c) => {
 });
 
 app.route("/sessions", sessionRoute);
+app.route("/refunds", refundRoute);
 app.route("/webhooks", webhookRoute);
 
 const start = async () => {

@@ -102,9 +102,7 @@ const CartPage = () => {
   // Giỏ thay đổi thì mã đã áp không còn khớp tạm tính → bỏ để khách áp lại
   useEffect(() => {
     setAppliedVoucher((current) =>
-      current && Math.abs(current.subtotal - subtotal) > 0.001
-        ? null
-        : current,
+      current && Math.abs(current.subtotal - subtotal) > 0.001 ? null : current,
     );
   }, [subtotal]);
 
