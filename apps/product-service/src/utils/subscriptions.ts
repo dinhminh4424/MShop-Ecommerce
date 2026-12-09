@@ -14,9 +14,7 @@ export const runKafkaSubscriptions = async () => {
         console.log("Received message: order.stock: ", message);
 
         const value = message.value as
-          | { orderId?: unknown; items?: unknown }
-          | null
-          | undefined;
+          { orderId?: unknown; items?: unknown } | null | undefined;
 
         const orderId = typeof value?.orderId === "string" ? value.orderId : "";
 

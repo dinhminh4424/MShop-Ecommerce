@@ -56,7 +56,6 @@ const toColors = (values: ReadonlyArray<string>): ProductFormValues["colors"] =>
 
 const ProductForm = ({ categories, product, onSuccess }: ProductFormProps) => {
   const router = useRouter();
-  
 
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(ProductFormSchema),
@@ -87,11 +86,8 @@ const ProductForm = ({ categories, product, onSuccess }: ProductFormProps) => {
 
   const mutation = useMutation({
     mutationFn: async (data: ProductFormValues) => {
-
       const res = await fetch(
-        `${productApi}/products${
-          product ? `/${product.id}` : ""
-        }`,
+        `${productApi}/products${product ? `/${product.id}` : ""}`,
         {
           method: product ? "PUT" : "POST",
           body: JSON.stringify(data),

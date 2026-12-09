@@ -107,10 +107,8 @@ const ensureVoucherCoupon = async (hold: VoucherHoldType) => {
 };
 
 sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
-  const {
-    cart,
-    voucherCode,
-  }: { cart: CartItemsType; voucherCode?: string } = await c.req.json();
+  const { cart, voucherCode }: { cart: CartItemsType; voucherCode?: string } =
+    await c.req.json();
 
   const userId = c.get("userId");
 
@@ -175,8 +173,7 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
     });
 
     const hold = (await holdRes.json().catch(() => null)) as
-      | (VoucherHoldType & { message?: string })
-      | null;
+      (VoucherHoldType & { message?: string }) | null;
 
     if (!holdRes.ok || !hold) {
       return c.json(
@@ -193,10 +190,7 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
       console.error("Failed to create voucher coupon:", error);
       await releaseVoucherHold(hold.holdId, authorization);
 
-      return c.json(
-        { error: "Không tạo được mã giảm giá trên Stripe!" },
-        500,
-      );
+      return c.json({ error: "Không tạo được mã giảm giá trên Stripe!" }, 500);
     }
   }
 
@@ -209,9 +203,7 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
 
       mode: "payment",
 
-      ...(voucherCouponId
-        ? { discounts: [{ coupon: voucherCouponId }] }
-        : {}),
+      ...(voucherCouponId ? { discounts: [{ coupon: voucherCouponId }] } : {}),
       ...(voucherHold
         ? {
             metadata: {
