@@ -58,6 +58,8 @@ export const orderRoute = async (fastify: FastifyInstance) => {
           actorRole: "admin",
           actorId: request.userId,
           reason: typeof body.reason === "string" ? body.reason : undefined,
+          // Chuyển tiếp token admin để payment-service hoàn tiền trên Stripe
+          authorization: request.headers.authorization,
         });
 
         return reply.send({ changed, order });

@@ -1,7 +1,11 @@
 import { Order, transitionOrderStatus } from "@repo/order-db";
 import { OrderType } from "@repo/types";
 import { producer } from "./kafka";
+import { OrderStatusError } from "./order-errors";
+import { assertRefundable, requestStripeRefund } from "./refund";
 import { consumeVoucherHold } from "./voucher";
+
+export { OrderStatusError } from "./order-errors";
 
 type PaymentSuccessfulOrder = OrderType & {
   // holdId của lượt voucher đã giữ khi tạo phiên Stripe (nếu có)
@@ -77,17 +81,6 @@ export const createOrder = async (order: PaymentSuccessfulOrder) => {
   }
 };
 
-/** Lỗi nghiệp vụ của thao tác đổi trạng thái, router đổi thành mã HTTP tương ứng. */
-export class OrderStatusError extends Error {
-  readonly statusCode: number;
-
-  constructor(statusCode: number, message: string) {
-    super(message);
-    this.name = "OrderStatusError";
-    this.statusCode = statusCode;
-  }
-}
-
 // findById với id sai định dạng sẽ ném CastError; chặn trước để trả 404 gọn.
 const ORDER_ID_PATTERN = /^[a-f\d]{24}$/i;
 
@@ -100,6 +93,34 @@ type ChangeOrderStatusInput = {
   /** Với khách: id chủ đơn để chặn sửa đơn người khác. */
   ownerId?: string;
   reason?: string;
+  /** Bearer token admin, chuyển tiếp sang payment-service khi hoàn tiền. */
+  authorization?: string;
+};
+
+/**
+ * Hoàn tiền Stripe cho một đơn đã thanh toán. Tách riêng để phần chuyển trạng
+ * thái không bị rối bởi nhánh gọi HTTP sang payment-service.
+ */
+const refundPaidOrder = async (
+  order: {
+    _id: unknown;
+    status?: string | null;
+    paymentSessionId?: string | null;
+  },
+  authorization?: string,
+) => {
+  const target = {
+    status: order.status ?? "",
+    paymentSessionId: order.paymentSessionId ?? null,
+  };
+
+  assertRefundable(target);
+
+  return requestStripeRefund({
+    orderId: String(order._id),
+    paymentSessionId: target.paymentSessionId,
+    authorization,
+  });
 };
 
 /**
@@ -117,6 +138,7 @@ export const changeOrderStatus = async ({
   actorId,
   ownerId,
   reason,
+  authorization,
 }: ChangeOrderStatusInput) => {
   if (!ORDER_ID_PATTERN.test(orderId)) {
     throw new OrderStatusError(404, "Không tìm thấy đơn hàng!");
@@ -157,8 +179,16 @@ export const changeOrderStatus = async ({
     return { order, changed: false };
   }
 
+  // Hoàn tiền trên Stripe TRƯỚC khi ghi trạng thái: Stripe từ chối thì đơn giữ
+  // nguyên `success` để admin xử lý lại, không có chuyện "đã hoàn" mà tiền vẫn
+  // nằm ở cổng thanh toán. Stripe idempotent theo orderId nên retry an toàn.
+  const refund =
+    result.status === "refunded"
+      ? await refundPaidOrder(order, authorization)
+      : null;
+
   // Compare-and-set trên trạng thái cũ: hai admin bấm cùng lúc thì chỉ một
-  // request thắng, tránh ghi hai lần hoàn tiền/hoàn kho.
+  // request thắng, tránh ghi hai lần trạng thái/hoàn kho.
   const historyEntry: {
     status: string;
     at: Date;
@@ -168,18 +198,37 @@ export const changeOrderStatus = async ({
     status: result.status,
     at: new Date(),
     ...(actorId ? { by: actorId } : {}),
-    ...(reason ? { reason } : {}),
+    ...(refund
+      ? {
+          reason: `Stripe refund ${refund.refundId}${reason ? ` — ${reason}` : ""}`,
+        }
+      : reason
+        ? { reason }
+        : {}),
   };
 
   const { modifiedCount } = await Order.updateOne(
     { _id: order._id, status: order.status },
     {
-      $set: { status: result.status },
+      $set: {
+        status: result.status,
+        ...(refund
+          ? { refundId: refund.refundId, refundedAt: new Date() }
+          : {}),
+      },
       $push: { statusHistory: historyEntry },
     },
   );
 
   if (modifiedCount === 0) {
+    // Tiền đã hoàn nhưng đơn bị thao tác khác chen ngang: ghi log để đối soát.
+    if (refund) {
+      console.log("REFUND WITHOUT STATUS UPDATE:", {
+        orderId: String(order._id),
+        refundId: refund.refundId,
+      });
+    }
+
     throw new OrderStatusError(
       409,
       "Đơn hàng vừa được thay đổi ở thao tác khác, vui lòng tải lại!",
@@ -187,6 +236,10 @@ export const changeOrderStatus = async ({
   }
 
   order.status = result.status;
+
+  if (refund) {
+    order.refundId = refund.refundId;
+  }
 
   if (result.status === "refunded") {
     try {

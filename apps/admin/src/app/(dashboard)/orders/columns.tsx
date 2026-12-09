@@ -67,7 +67,7 @@ const OrderActions = ({ order }: { order: OrderType }) => {
 
       toast.success(
         confirmStatus === "refunded"
-          ? "Order marked as refunded"
+          ? "Order refunded on Stripe"
           : "Order cancelled",
       );
       router.refresh();
@@ -128,7 +128,7 @@ const OrderActions = ({ order }: { order: OrderType }) => {
         }
         description={
           confirmStatus === "refunded"
-            ? "Stock is restored. Refund the payment in the Stripe dashboard as well — this only records the state."
+            ? "The full payment is refunded on Stripe and stock is restored. This cannot be undone."
             : "The customer's unpaid order will be cancelled."
         }
         confirmLabel={

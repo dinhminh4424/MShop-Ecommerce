@@ -114,10 +114,7 @@ export const parseVoucherInput = (body: VoucherInputType) => {
   }
 
   if (discountType === "percent" && discountValue > 100) {
-    throw new VoucherError(
-      400,
-      "Voucher phần trăm không được vượt quá 100%!",
-    );
+    throw new VoucherError(400, "Voucher phần trăm không được vượt quá 100%!");
   }
 
   const maxUses = Number(body.maxUses ?? 0);

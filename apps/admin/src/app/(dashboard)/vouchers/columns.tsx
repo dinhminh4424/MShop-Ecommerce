@@ -89,7 +89,9 @@ const VoucherActions = ({ voucher }: { voucher: VoucherType }) => {
 
       const res = await fetch(`${orderApi}/vouchers/${voucher._id}`, {
         method: "PUT",
-        body: JSON.stringify(toVoucherInput(voucher, { active: !voucher.active })),
+        body: JSON.stringify(
+          toVoucherInput(voucher, { active: !voucher.active }),
+        ),
         headers: {
           "Content-Type": "application/json",
         },
