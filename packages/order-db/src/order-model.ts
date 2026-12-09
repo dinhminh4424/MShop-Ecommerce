@@ -31,6 +31,14 @@ const OrderSchema = new Schema(
       unique: true,
       sparse: true,
     },
+    // Mã hoàn tiền Stripe và thời điểm hoàn. Chỉ có ở đơn đã hoàn tiền;
+    // đơn cũ chưa có hai field này vẫn đọc được.
+    refundId: {
+      type: String,
+    },
+    refundedAt: {
+      type: Date,
+    },
     status: {
       type: String,
       require: true,
