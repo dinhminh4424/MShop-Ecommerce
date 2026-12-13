@@ -97,6 +97,9 @@ const OrderActions = ({ order }: { order: OrderType }) => {
           >
             Copy order ID
           </DropdownMenuItem>
+          <DropdownMenuItem>
+            <Link href={`/orders/${order._id}`}>View details</Link>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem>
             <Link href={`/users/${order.userId}`}>View customer</Link>
@@ -198,6 +201,30 @@ export const columns: ColumnDef<OrderType>[] = [
           )}
         >
           {status as string}
+        </div>
+      );
+    },
+  },
+  {
+    accessorKey: "fulfillmentStatus",
+    header: "Fulfillment",
+    cell: ({ row }) => {
+      // Đơn cũ chưa có field này được coi là đang chờ xử lý.
+      const fulfillment =
+        (row.getValue("fulfillmentStatus") as string) || "pending";
+
+      return (
+        <div
+          className={cn(
+            `p-1 rounded-md w-max text-xs`,
+            fulfillment === "pending" && "bg-amber-500/40",
+            fulfillment === "processing" && "bg-purple-500/40",
+            fulfillment === "shipped" && "bg-sky-500/40",
+            fulfillment === "delivered" && "bg-green-500/40",
+            fulfillment === "cancelled" && "bg-gray-500/40",
+          )}
+        >
+          {fulfillment}
         </div>
       );
     },
