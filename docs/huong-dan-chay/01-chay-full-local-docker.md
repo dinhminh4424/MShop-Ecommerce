@@ -135,14 +135,15 @@ curl -s "http://localhost:3002/api/proxy/product/products" | head -c 200; echo
 Đăng nhập: mở http://localhost:3002 → **Sign in** với `ADMIN_EMAIL` / `ADMIN_PASSWORD`
 trong `.env` (mặc định `admin@ecom.dev` / `Admin@12345`), sau đó mở http://localhost:3003.
 
-Chạy smoke test E2E toàn luồng (đăng ký → tạo sản phẩm → webhook Stripe → order → chat):
+Chạy smoke test E2E toàn luồng (đăng ký → tạo sản phẩm → webhook Stripe → order →
+giao hàng → chat):
 
 ```bash
 pnpm e2e:smoke
 ```
 
-Chạy unit test của state machine trạng thái đơn và điều kiện hoàn tiền
-(không cần hạ tầng):
+Chạy unit test của state machine trạng thái đơn, trạng thái giao hàng và điều
+kiện hoàn tiền (không cần hạ tầng):
 
 ```bash
 pnpm --filter order-service test
@@ -150,9 +151,11 @@ pnpm --filter order-service test
 
 ---
 
-## Trạng thái đơn hàng
+## Trạng thái đơn hàng (thanh toán)
 
-Bốn trạng thái và luật chuyển nằm ở `packages/order-db/src/order-status.ts`:
+Bốn trạng thái **thanh toán** và luật chuyển nằm ở
+`packages/order-db/src/order-status.ts`. Trạng thái giao hàng là trục riêng, xem
+mục tiếp theo.
 
 | Từ        | Sang        | Khi nào                                    |
 | --------- | ----------- | ------------------------------------------ |
@@ -172,6 +175,32 @@ Bốn trạng thái và luật chuyển nằm ở `packages/order-db/src/order-s
 - Hoàn tiền cộng lại kho qua Kafka `order.stock.restore` (chống cộng trùng theo
   `StockMovement`).
 - Mỗi lần đổi trạng thái được lưu vào `statusHistory` (ai đổi, lúc nào, lý do).
+
+---
+
+## Giao hàng (fulfillment)
+
+Trạng thái giao nằm ở trục riêng với thanh toán
+(`packages/order-db/src/order-fulfillment-status.ts`), nhờ vậy đơn có thể giao
+xong rồi mới hoàn tiền:
+
+| Từ           | Sang                      | Khi nào                                        |
+| ------------ | ------------------------- | ---------------------------------------------- |
+| `pending`    | `processing`, `cancelled` | Bắt đầu chuẩn bị hàng / huỷ trước khi gửi      |
+| `processing` | `shipped`, `cancelled`    | Giao cho đơn vị vận chuyển / huỷ trước khi gửi |
+| `shipped`    | `delivered`               | Đơn vị vận chuyển báo giao thành công          |
+| —            | —                         | `delivered`, `cancelled` là trạng thái cuối    |
+
+- Chỉ đơn `success` mới xử lý giao; đơn `failed`/`cancelled`/`refunded` trả 409.
+- Admin đổi ở trang chi tiết **Orders → View details → Fulfillment actions**,
+  gọi `PATCH /orders/:id/fulfillment` (admin-only) với `status`, `carrier`,
+  `trackingNumber`, `note` (`status` bắt buộc, còn lại tuỳ chọn).
+- Mỗi bước lưu vào `fulfillmentHistory`; `shippedAt`/`deliveredAt` được set tự động.
+- Bước `processing`/`shipped`/`delivered` phát Kafka `order.fulfillment.changed`
+  để email-service gửi mail cho khách (kèm carrier + mã vận đơn).
+- Hoàn tiền khi đơn còn `pending`/`processing` tự huỷ lượt giao; đơn đã
+  `shipped`/`delivered` giữ nguyên trạng thái giao (thu hồi hàng là RMA riêng).
+- Storefront hiển thị nhãn giao + mã vận đơn ở mục Orders.
 
 ---
 

@@ -1,4 +1,5 @@
 import mongoose, { InferSchemaType, model } from "mongoose";
+import { FULFILLMENT_STATUSES } from "./order-fulfillment-status";
 import { ORDER_STATUSES } from "./order-status";
 const { Schema } = mongoose;
 
@@ -38,6 +39,49 @@ const OrderSchema = new Schema(
     },
     refundedAt: {
       type: Date,
+    },
+    // Trạng thái GIAO HÀNG, tách khỏi trạng thái thanh toán: đơn có thể giao
+    // xong rồi mới hoàn tiền. Đơn cũ chưa có field này được coi là `pending`.
+    fulfillmentStatus: {
+      type: String,
+      enum: [...FULFILLMENT_STATUSES],
+    },
+    // Thông tin vận chuyển, điền dần khi đơn được giao cho đơn vị vận chuyển.
+    trackingNumber: {
+      type: String,
+    },
+    carrier: {
+      type: String,
+    },
+    shippedAt: {
+      type: Date,
+    },
+    deliveredAt: {
+      type: Date,
+    },
+    // Nhật ký từng bước giao hàng (ai đổi, lúc nào, ghi chú) để đối soát.
+    fulfillmentHistory: {
+      type: [
+        {
+          status: {
+            type: String,
+            enum: [...FULFILLMENT_STATUSES],
+            required: true,
+          },
+          at: {
+            type: Date,
+            required: true,
+            default: Date.now,
+          },
+          by: {
+            type: String,
+          },
+          note: {
+            type: String,
+          },
+        },
+      ],
+      default: [],
     },
     status: {
       type: String,

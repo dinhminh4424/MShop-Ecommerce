@@ -106,6 +106,19 @@ const FALLBACK_STATUS_META: OrderStatusMeta = {
   className: "bg-gray-100 text-gray-600",
 };
 
+// Trạng thái GIAO HÀNG nằm ở trục riêng với thanh toán: đơn đã giao vẫn có
+// thể bị hoàn tiền sau đó.
+const FULFILLMENT_STATUS_META: Record<string, OrderStatusMeta> = {
+  pending: { label: "Pending", className: "bg-amber-100 text-amber-700" },
+  processing: {
+    label: "Processing",
+    className: "bg-purple-100 text-purple-700",
+  },
+  shipped: { label: "Shipped", className: "bg-sky-100 text-sky-700" },
+  delivered: { label: "Delivered", className: "bg-green-100 text-green-700" },
+  cancelled: { label: "Cancelled", className: "bg-gray-100 text-gray-600" },
+};
+
 // Newest order first, so a freshly placed order shows up at the top
 const sortByNewest = (orders: OrderType[]) => {
   return [...orders].sort((a, b) => {
@@ -173,6 +186,10 @@ const OrdersPage = async () => {
         {orders.map((order) => {
           const status = order.status ?? "";
           const statusMeta = ORDER_STATUS_META[status] ?? FALLBACK_STATUS_META;
+          // Đơn cũ chưa có fulfillmentStatus được coi là đang chờ xử lý.
+          const fulfillmentStatus = order.fulfillmentStatus ?? "pending";
+          const fulfillmentMeta =
+            FULFILLMENT_STATUS_META[fulfillmentStatus] ?? FALLBACK_STATUS_META;
           const itemsCount =
             order.products?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
@@ -292,11 +309,30 @@ const OrdersPage = async () => {
 
                 {/* SHIPPING + TOTAL */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2 text-sm">
-                    <span className="text-gray-500">Shipping to</span>
-                    <span className="font-medium">
-                      {order.shippingAddress || "-"}
-                    </span>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2 text-sm">
+                      <span className="text-gray-500">Shipping to</span>
+                      <span className="font-medium">
+                        {order.shippingAddress || "-"}
+                      </span>
+                    </div>
+                    {status === "success" && (
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="text-gray-500">Delivery</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${fulfillmentMeta.className}`}
+                        >
+                          {fulfillmentMeta.label}
+                        </span>
+                        {(order.carrier || order.trackingNumber) && (
+                          <span className="text-xs text-gray-500">
+                            {[order.carrier, order.trackingNumber]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     <div className="flex flex-col items-end">

@@ -4,6 +4,10 @@ import { Order } from "@repo/order-db";
 import { startOfMonth, subMonths } from "date-fns";
 import { OrderChartType } from "@repo/types";
 import { changeOrderStatus, OrderStatusError } from "../utils/order";
+import {
+  changeFulfillmentStatus,
+  FulfillmentError,
+} from "../utils/fulfillment";
 
 const sendStatusError = (reply: FastifyReply, error: unknown) => {
   if (error instanceof OrderStatusError) {
@@ -15,6 +19,18 @@ const sendStatusError = (reply: FastifyReply, error: unknown) => {
   return reply
     .status(500)
     .send({ message: "Không thể cập nhật trạng thái đơn hàng!" });
+};
+
+const sendFulfillmentError = (reply: FastifyReply, error: unknown) => {
+  if (error instanceof FulfillmentError) {
+    return reply.status(error.statusCode).send({ message: error.message });
+  }
+
+  console.log("FULFILLMENT ERROR:", error);
+
+  return reply
+    .status(500)
+    .send({ message: "Không thể cập nhật trạng thái giao hàng!" });
 };
 
 export const orderRoute = async (fastify: FastifyInstance) => {
@@ -36,6 +52,60 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       const orders = await Order.find().limit(limit).sort({ createdAt: -1 });
 
       return reply.send(orders);
+    },
+  );
+
+  // Chi tiết một đơn cho trang admin /orders/[id]. Đơn cũ vẫn đọc được nhờ
+  // các field fulfillment là optional.
+  fastify.get(
+    "/orders/:id",
+    { preHandler: shouldBeAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+
+      if (!/^[a-f\d]{24}$/i.test(id)) {
+        return reply.status(404).send({ message: "Không tìm thấy đơn hàng!" });
+      }
+
+      const order = await Order.findById(id);
+
+      if (!order) {
+        return reply.status(404).send({ message: "Không tìm thấy đơn hàng!" });
+      }
+
+      return reply.send(order);
+    },
+  );
+
+  // Admin đổi trạng thái giao hàng (pending → processing → shipped → delivered,
+  // huỷ được khi chưa gửi). Chỉ đơn đã thanh toán mới đi tiếp; state machine
+  // kiểm tra lại ở server chứ không tin nút trên UI.
+  fastify.patch(
+    "/orders/:id/fulfillment",
+    { preHandler: shouldBeAdmin },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as {
+        status?: unknown;
+        trackingNumber?: unknown;
+        carrier?: unknown;
+        note?: unknown;
+      };
+
+      try {
+        const { changed, order } = await changeFulfillmentStatus({
+          orderId: id,
+          nextStatus: body.status,
+          actorId: request.userId,
+          trackingNumber: body.trackingNumber,
+          carrier: body.carrier,
+          note: body.note,
+        });
+
+        return reply.send({ changed, order });
+      } catch (error) {
+        return sendFulfillmentError(reply, error);
+      }
     },
   );
 

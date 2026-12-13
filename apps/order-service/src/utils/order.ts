@@ -1,4 +1,8 @@
-import { Order, transitionOrderStatus } from "@repo/order-db";
+import {
+  Order,
+  fulfillmentAfterRefund,
+  transitionOrderStatus,
+} from "@repo/order-db";
 import { OrderType } from "@repo/types";
 import { producer } from "./kafka";
 import { OrderStatusError } from "./order-errors";
@@ -14,7 +18,11 @@ type PaymentSuccessfulOrder = OrderType & {
 
 export const createOrder = async (order: PaymentSuccessfulOrder) => {
   try {
-    const saved = await new Order(order).save();
+    const saved = await new Order({
+      ...order,
+      // Đơn đã trả tiền vào hàng chờ xử lý; đơn lỗi/treo chưa vào luồng giao.
+      fulfillmentStatus: order.status === "success" ? "pending" : undefined,
+    }).save();
 
     // Tiêu thụ lượt voucher đã giữ lúc tạo phiên. Khách đã trả tiền nên lỗi ở
     // bước này chỉ ghi log, không được làm hỏng đơn.
@@ -187,6 +195,13 @@ export const changeOrderStatus = async ({
       ? await refundPaidOrder(order, authorization)
       : null;
 
+  // Hoàn tiền trước khi hàng rời kho thì huỷ luôn lượt giao. Đơn đã shipped/
+  // delivered giữ nguyên trạng thái giao — thu hồi hàng là quy trình RMA riêng.
+  const refundedFulfillment =
+    result.status === "refunded"
+      ? fulfillmentAfterRefund(order.fulfillmentStatus)
+      : null;
+
   // Compare-and-set trên trạng thái cũ: hai admin bấm cùng lúc thì chỉ một
   // request thắng, tránh ghi hai lần trạng thái/hoàn kho.
   const historyEntry: {
@@ -215,8 +230,23 @@ export const changeOrderStatus = async ({
         ...(refund
           ? { refundId: refund.refundId, refundedAt: new Date() }
           : {}),
+        ...(refundedFulfillment?.changed
+          ? { fulfillmentStatus: refundedFulfillment.status }
+          : {}),
       },
-      $push: { statusHistory: historyEntry },
+      $push: {
+        statusHistory: historyEntry,
+        ...(refundedFulfillment?.changed
+          ? {
+              fulfillmentHistory: {
+                status: refundedFulfillment.status,
+                at: new Date(),
+                ...(actorId ? { by: actorId } : {}),
+                note: "Hoàn tiền trước khi giao hàng",
+              },
+            }
+          : {}),
+      },
     },
   );
 

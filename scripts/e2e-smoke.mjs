@@ -216,6 +216,41 @@ step(
   },
 );
 
+const fulfilProcessing = await call(
+  "PATCH",
+  `${ORDER}/orders/${myOrder._id}/fulfillment`,
+  { token: adminToken, body: { status: "processing" } },
+);
+step(
+  "7d. fulfillment: processing",
+  fulfilProcessing.status === 200 &&
+    fulfilProcessing.json?.order?.fulfillmentStatus === "processing",
+  fulfilProcessing.json?.order?.fulfillmentStatus ?? fulfilProcessing.json,
+);
+
+const fulfilShipped = await call(
+  "PATCH",
+  `${ORDER}/orders/${myOrder._id}/fulfillment`,
+  {
+    token: adminToken,
+    body: {
+      status: "shipped",
+      carrier: "E2E Express",
+      trackingNumber: "E2E-123456",
+    },
+  },
+);
+step(
+  "7e. fulfillment: shipped with tracking",
+  fulfilShipped.status === 200 &&
+    fulfilShipped.json?.order?.fulfillmentStatus === "shipped" &&
+    fulfilShipped.json?.order?.trackingNumber === "E2E-123456",
+  fulfilShipped.json?.order && {
+    fulfillmentStatus: fulfilShipped.json.order.fulfillmentStatus,
+    trackingNumber: fulfilShipped.json.order.trackingNumber,
+  },
+);
+
 const convo = await call("POST", `${CHAT}/conversations/me`, {
   token: userToken,
   body: { name: "QA Flow", email },

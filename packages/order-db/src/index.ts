@@ -10,6 +10,18 @@ export {
   type OrderStatusTransitionResult,
 } from "./order-status";
 export {
+  FULFILLMENT_STATUSES,
+  FULFILLMENT_TRANSITIONS,
+  canTransitionFulfillmentStatus,
+  fulfillmentAfterRefund,
+  isFulfillmentStatus,
+  isTerminalFulfillmentStatus,
+  normalizeFulfillmentStatus,
+  transitionFulfillmentStatus,
+  type FulfillmentStatus,
+  type FulfillmentTransitionResult,
+} from "./order-fulfillment-status";
+export {
   Voucher,
   VoucherDiscountTypes,
   type VoucherSchemaType,
